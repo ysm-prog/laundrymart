@@ -150,8 +150,11 @@ describe("words wrap whole", () => {
   // what registers the rule, so this reads the renderer's own state.
   it("never splits a word across two lines", () => {
     const hyphenate = Font.getHyphenationCallback();
-    expect(hyphenate?.("Example")).toEqual(["Example"]);
-    expect(hyphenate?.("Catering")).toEqual(["Catering"]);
+    // Since @react-pdf 4.9.2 the callback is handed the default hyphenator as a
+    // second argument. One that would split every word proves the rule ignores it.
+    const splitter = (word: string) => [word.slice(0, 2), word.slice(2)];
+    expect(hyphenate?.("Example", splitter)).toEqual(["Example"]);
+    expect(hyphenate?.("Catering", splitter)).toEqual(["Catering"]);
   });
 });
 

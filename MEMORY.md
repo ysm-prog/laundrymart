@@ -13,7 +13,11 @@ write names its tenant.
 - Runtime: supabase-js 2.119.2, lucide-react 1.82.0, resend 6.41.0. Dev: Playwright 1.65.1, Tailwind
   4.3.5, @types/node 26.6.11, postcss 8.5.34, vitest 5.1.2. TS 7 / ESLint 10 still blocked
   (typescript-eslint 8.74.0 peer `<6.1.0`). No source change. verify green, 1799 tests.
-- Close #146 and #147 on GitHub once merged.
+- Merged to Dev and Prod (`4a01c2e`), CI green (runs 546, 545). Then #148: @react-pdf/renderer
+  4.9.2 (pdfkit 0.21, fontkit 3). Hyphenation callback takes a 2nd arg; test updated. Same invoice
+  rendered identically before/after (187 words, same positions, no pixel diff).
+- #146/#147/#148 superseded by what landed; close on GitHub if Dependabot does not. #149 is TS7/ESLint10
+  again, still blocked.
 
 ## Previously: the lot price is a setting (2026-11-27)
 - `0067`: `tenant_lot_prices` (pricing roles read; Owner/Office manager write), 0066's trigger reads

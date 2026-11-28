@@ -3998,6 +3998,21 @@ invoice goes, because this app has no counter-cash concept.
   under the linter's nested `typescript-eslint`), identical before the bump, so not introduced here.
 - `verify` green: typecheck, lint, **1799 tests across 115 files**, production build.
 
+- **Merged to `Dev` and `Prod` on 2026-11-28** (`4a01c2e`), both clean fast-forwards from `f6cffdc`;
+  `Prod` never force-pushed. **CI green on all three jobs for both** (run 546 `Dev`, run 545 `Prod`;
+  `Prod`'s `verify.sh` ran 01:17:45 → 01:19:08Z). Nothing to apply: no migration. **The Vercel
+  production deploy is not confirmable from this session** (§5).
+- **Then Dependabot's #148, `@react-pdf/renderer` 4.9.0 → 4.9.2** (npm took the newest in range; #148
+  named 4.9.1). This one is not a quiet patch: it moves the invoice PDF's engine, **`pdfkit` 0.20.1 →
+  0.21.0 with `fontkit` 2.0.4 → 3.0.0**, plus `brotli`, `linebreak`, `png-js`, `unicode-properties`
+  and the `@noble/*` pair up a major each. Package sets 558 → 555, 23 in and 26 out, all runtime.
+  - **The hyphenation callback gained a second argument**, the default hyphenator. Ours ignores it,
+    so words still never split; `standard-layout.test.ts` now passes a fallback that *would* split
+    every word, which proves the rule overrides it rather than merely typechecking.
+  - **Proved by rendering, not by the gate.** The same test invoice rendered under both versions:
+    all 187 words at identical positions (`pdftotext -bbox`), no pixel differences at 72 DPI, and
+    the same 4,601 bytes. Only the creation date and document id differ.
+  - `npm audit --omit=dev --audit-level=high`: **0**. `verify` green, 1799 tests across 115 files.
 ### 2026-11-27 · The lot price is a setting
 The owner's request after Laundry by Lot went live: the $40.00 was fixed in code and SQL. **One
 migration, `0067`, applied 2026-11-27 before the merge (§11).**
