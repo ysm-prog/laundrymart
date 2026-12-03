@@ -21,6 +21,13 @@ write names its tenant.
   (duplicate, deactivate, shared-card confirm), `/rate-cards/import` (CSV dry run).
 - Job form: "Create Job & Add Another" (`then=another`, `made=`, `fresh=1`).
 - 1836 tests, 866 pgTAP across 48 files, verify green.
+- **Released**: Dev and Prod both at `a047e93` (clean fast-forwards from `ca78dd4`), CI green
+  on both (runs 47053533824 Dev, 47053538948 Prod). The T40 fix was a direct live update (one row
+  asserted) plus an audit row with `actor_id` null — first written as Angelo's login, then cleared,
+  because he did not make it.
+- **Still open — needs a browser on `ats.coreit.com.au`**: make a card, assign a customer, take a
+  job in and check the form names the card and Price this job uses it; press Create Job & Add
+  Another twice; try a CSV import dry run.
 
 ## Previously: Dependabot #146 + safe half of #147 (2026-11-28)
 - Runtime: supabase-js 2.119.2, lucide-react 1.82.0, resend 6.41.0. Dev: Playwright 1.65.1, Tailwind
