@@ -2669,7 +2669,9 @@ shared Manager read 2 and created one (**1 row**, code RC00003). Nothing survive
 unchanged (32 definer helpers + leaked-password); 0 `anon` grants; 0 tables without RLS; 593
 customers, 18,686 invoices, 82 lot prices unchanged. **128 Hair's T40 unit price of $200.00 was
 carried across as stored** — beside a $0.44 bag price and a $0.44 usual price it looks like the
-two were typed into each other's box; it is the owner's to correct on the card.
+two were typed into each other's box. **Corrected to $0.44 on 2026-12-03** at the owner's request,
+by a direct update asserting one row, with an audit row (no actor: it was not done from a login);
+no job charge had been priced at $200.
 
 **`0067_lot_price_setting` was applied on 2026-11-27** (`20261127035137`) through the connector,
 first attempt; its self-assertions passed. Pre-flight: the table absent, and the live
@@ -4062,9 +4064,10 @@ go with the recommendations, not by the owner.
 - Checks: 1836 unit tests across 117 files; all 68 migrations on a fresh Postgres 16, **866 pgTAP
   assertions across 48 files**, 0 failing, the seed on top; `verify` green. The card table and
   the import dry run driven in a browser at 390/1440 in both themes: 0 console errors, 0 overflow.
-- **Not verified behind the auth gate.** Before trusting it: open 128 Hair's card and correct T40
-  ($200.00 looks like a swapped box), make a card, put a customer on it, take a job in and check
+- **Not verified behind the auth gate.** Before trusting it: make a card, put a customer on it, take a job in and check
   the form names the card and Price this job uses it; then press Create Job & Add Another twice.
+- **128 Hair's T40 corrected from $200.00 to $0.44** on 2026-12-03 (live data, owner's request);
+  no charge had used the $200.
 
 ### 2026-11-28 · Dependabot's #146 and the safe half of #147
 **No migration; no schema, RLS, capability or source change**: `git diff` over `src/` and

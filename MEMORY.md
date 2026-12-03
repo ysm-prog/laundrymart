@@ -13,8 +13,8 @@ write names its tenant.
 - `docs/REQUIREMENTS-RATE-CARDS-AND-MULTI-JOB.md` is the spec, decisions and plan. Decisions 7–10
   were Claude's (owner: "go with your recommendations").
 - `0068` **applied live** (`20261203060843`): RC00001 ZZ TEST Demo Laundry rates, RC00002 128 Hair
-  rates; customers' own prices retired. **128 Hair T40 = $200.00 unit / $0.44 bag** — looks
-  swapped, carried as stored; owner to correct on the card.
+  rates; customers' own prices retired. 128 Hair T40 was $200.00 unit (swapped
+  box) — **corrected to $0.44 on 2026-12-03**, audited, no charge had used it.
 - Pricing: contract lines → customer's card → Standard (usual list) → item selling price.
   Rental rows use card rental price; lot bookings use card lot price (trigger).
 - Screens: Billing › Rate cards (list/search/filter/paging, Standard pinned), card page
