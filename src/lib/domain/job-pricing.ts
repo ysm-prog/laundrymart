@@ -65,6 +65,8 @@ export type LaundryListPrice = {
    * `item` is the item master's own selling price, the last tier (brief 1.3).
    */
   source: "customer" | "rate_card" | "default" | "item";
+  /** The rate card's rental price (0068), used for a row marked rental. */
+  rentalPrice?: number | null;
 };
 
 /**
@@ -514,7 +516,11 @@ function priceFromList(
   // caller reports it as `no_bag_rate`.
   const useBags = measure.bags !== null && price.bagPrice !== null;
   const quantity = useBags ? measure.bags! : (measure.pieces ?? 0);
-  const unitPrice = useBags ? price.bagPrice! : price.unitPrice;
+  // Decision 9 (0068): a row marked rental is charged the card's rental price
+  // where it sets one. Per piece only — a bag rate is a rate for the bag. This
+  // is the first time pricing reads `ownership` (0051 recorded it unread).
+  const rental = !useBags && item.ownership === "rental" && (price.rentalPrice ?? 0) > 0;
+  const unitPrice = useBags ? price.bagPrice! : rental ? price.rentalPrice! : price.unitPrice;
   if (quantity <= 0 || unitPrice <= 0) return null;
 
   const detail = useBags

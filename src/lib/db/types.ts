@@ -52,6 +52,8 @@ export type Customer = {
    */
   collection_weekday?: number | null;
   collection_board_id?: Uuid | null;
+  /** The rate card (0068) the customer is priced from; null = Standard. */
+  rate_card_id?: Uuid | null;
 };
 
 export type CustomerLocation = {

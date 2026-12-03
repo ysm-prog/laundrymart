@@ -12,7 +12,21 @@
 export const RATE_CARD_NAME_MAX = 80;
 export const RATE_CARD_NOTES_MAX = 500;
 
-export type RateCardInput = { name: string; notes: string | null };
+export type RateCardInput = { name: string; description: string | null };
+
+/** The status filter's values on the Rate cards list (requirement 2.9). */
+export const RATE_CARD_STATUSES = ["active", "inactive"] as const;
+
+/**
+ * A search box's text, made safe to put inside a PostgREST `or=(…)` filter.
+ * Commas, parentheses, quotes and backslashes are filter syntax there, and `%`
+ * and `_` are LIKE wildcards; all are dropped rather than escaped, because
+ * nobody searches a rate card name for them. Null for an empty search.
+ */
+export function orSearchTerm(raw: string | null | undefined): string | null {
+  const cleaned = String(raw ?? "").replace(/[,()"'\\%_*]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  return cleaned || null;
+}
 
 export function readRateCardForm(
   rawName: FormDataEntryValue | null,
@@ -27,20 +41,44 @@ export function readRateCardForm(
   }
   const notes = String(rawNotes ?? "").trim();
   if (notes.length > RATE_CARD_NOTES_MAX) {
-    return { ok: false, error: `Keep the notes to ${RATE_CARD_NOTES_MAX} characters.` };
+    return { ok: false, error: `Keep the description to ${RATE_CARD_NOTES_MAX} characters.` };
   }
-  return { ok: true, value: { name, notes: notes || null } };
+  return { ok: true, value: { name, description: notes || null } };
 }
 
 /**
- * What deleting a card does, said before it is done. Deleting is allowed —
- * nothing already priced moves, because an approved job's charge is frozen —
- * but the customers on it go back to the usual prices, and that is worth naming.
+ * What deactivating a card does, said before it is done (decision 3). The
+ * customers already on it keep being priced from it; it just cannot be chosen
+ * for anybody new. Nothing already priced moves either way.
  */
-export function rateCardDeleteConsequence(name: string, customers: number, prices: number): string {
+export function rateCardDeactivateConsequence(name: string, customers: number): string {
   const who = customers === 0
     ? "No customer is on it."
-    : `${customers === 1 ? "1 customer goes" : `${customers} customers go`} back to your usual prices.`;
-  const what = prices === 0 ? "" : ` Its ${prices === 1 ? "1 price is" : `${prices} prices are`} deleted.`;
-  return `“${name}” is removed.${what} ${who} Jobs already approved keep the price they were approved at.`;
+    : `${customers === 1 ? "The 1 customer" : `The ${customers} customers`} already on it keep these prices until you move them to another card.`;
+  return `“${name}” can no longer be chosen for a customer. ${who}`;
+}
+
+/**
+ * The warning before saving prices on a card several customers share
+ * (requirement 2.6). Null when only one customer (or none) is affected —
+ * a confirm for a change nobody else feels teaches people to click through it.
+ */
+export function sharedCardWarning(customers: number): string | null {
+  if (customers < 2) return null;
+  return `This card is used by ${customers} customers. Saving changes the price of every job priced for all ${customers} of them from now on. Jobs already priced keep their price.`;
+}
+
+/**
+ * The name a duplicate is offered under: "Salon rates (copy)", or "(copy 2)"
+ * and on while that is taken — so pressing Duplicate never fails on the
+ * unique name, and the operator renames it to what it is for.
+ */
+export function duplicateName(source: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((name) => name.trim().toLowerCase()));
+  const base = source.trim().slice(0, RATE_CARD_NAME_MAX - 10);
+  for (let n = 1; n < 1000; n++) {
+    const candidate = n === 1 ? `${base} (copy)` : `${base} (copy ${n})`;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${base} (copy ${Date.now()})`.slice(0, RATE_CARD_NAME_MAX);
 }

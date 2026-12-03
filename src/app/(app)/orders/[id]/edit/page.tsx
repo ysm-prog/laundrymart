@@ -9,6 +9,7 @@ import { updateOrder } from "../../actions";
 import { loadJobFormData } from "../../form-data";
 import { JobForm } from "../../job-form";
 import { loadStandardLotPrice } from "@/lib/orders/lot-price";
+import { loadCustomerRateCard } from "@/lib/items/rate-cards";
 
 export const metadata = { title: "Edit job" };
 export const dynamic = "force-dynamic";
@@ -57,15 +58,18 @@ export default async function EditJobPage({
   // would fix.
   let lotPrice: { unitPriceExGst: number; gstRate: number } | null = null;
   if (can(session.role, "pricing.read")) {
-    const [{ data: stored }, standard] = await Promise.all([
+    const [{ data: stored }, standard, rateCard] = await Promise.all([
       supabase.from("laundry_order_lot_prices").select("unit_price_ex_gst, gst_rate")
         .eq("tenant_id", session.tenantId).eq("order_id", id)
         .maybeSingle<{ unit_price_ex_gst: number | string; gst_rate: number | string }>(),
       loadStandardLotPrice(supabase, session.tenantId),
+      // A job not yet booked by the lot would be booked at its customer's card's
+      // lot price where the card sets one (0068) — the same rule as the trigger.
+      loadCustomerRateCard(supabase, session.tenantId, order.customer_id),
     ]);
     lotPrice = stored
       ? { unitPriceExGst: Number(stored.unit_price_ex_gst), gstRate: Number(stored.gst_rate) }
-      : { unitPriceExGst: standard.unitPriceExGst, gstRate: standard.gstRate };
+      : { unitPriceExGst: rateCard.card?.lotPriceExGst ?? standard.unitPriceExGst, gstRate: standard.gstRate };
   }
 
   const { customers, catalogue, drivers, staff } =

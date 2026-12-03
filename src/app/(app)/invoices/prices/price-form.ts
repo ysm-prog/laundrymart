@@ -26,6 +26,8 @@ export type PriceEntry = {
   itemId: string;
   unitPrice: number;
   bagPrice: number | null;
+  /** A rate card's price for rental laundry (0068); null where not posted or blank. */
+  rentalPrice: number | null;
   taxable: boolean;
 };
 
@@ -37,6 +39,8 @@ export const PRESENT_FIELD = "present";
 export const unitField = (itemId: string) => `unit_${itemId}`;
 export const bagField = (itemId: string) => `bag_${itemId}`;
 export const taxableField = (itemId: string) => `taxable_${itemId}`;
+/** Posted by a rate card's table only (0068); the usual list has no rental column. */
+export const rentalField = (itemId: string) => `rental_${itemId}`;
 
 /** A money field: blank is absent, anything unreadable or negative is an error. */
 function readMoney(raw: FormDataEntryValue | null): number | null | "invalid" {
@@ -78,6 +82,7 @@ export function parsePriceForm(
 
     const unit = readMoney(form.get(unitField(itemId)));
     const bag = readMoney(form.get(bagField(itemId)));
+    const rental = readMoney(form.get(rentalField(itemId)));
     const label = labels.get(itemId) ?? itemId;
 
     if (unit === "invalid") {
@@ -86,11 +91,14 @@ export function parsePriceForm(
     if (bag === "invalid") {
       return { ok: false, error: `${label}: enter a bag price of zero or more, or leave it blank.` };
     }
+    if (rental === "invalid") {
+      return { ok: false, error: `${label}: enter a rental price of zero or more, or leave it blank.` };
+    }
     // A bag price on its own prices bulk lots and nothing else, which is a
     // legitimate arrangement — a laundry that only ever takes uniforms by the
     // bag. The piece rate simply stays at zero and counted items report as
     // unpriced rather than billing at nothing.
-    if (unit === null && bag === null) {
+    if (unit === null && bag === null && rental === null) {
       cleared.push(itemId);
       continue;
     }
@@ -99,6 +107,7 @@ export function parsePriceForm(
       itemId,
       unitPrice: unit ?? 0,
       bagPrice: bag,
+      rentalPrice: rental,
       taxable: form.get(taxableField(itemId)) !== null,
     });
   }

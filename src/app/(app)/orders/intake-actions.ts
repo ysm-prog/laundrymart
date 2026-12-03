@@ -28,7 +28,8 @@ export async function loadIntakeDefaults(
   if (!can(session.role, "orders.write")) return null;
   if (!z.uuid().safeParse(customerId).success) return null;
   // `returnDateFrom` ignores anything that is not a plain past date.
-  return intakeDefaultsFor(session.tenantId, customerId, receivedDate);
+  return intakeDefaultsFor(session.tenantId, customerId, receivedDate,
+    { includePrices: can(session.role, "pricing.read") });
 }
 
 export type IntakeQuote = {

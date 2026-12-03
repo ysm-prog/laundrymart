@@ -38,13 +38,15 @@ import {
   InvoiceSelection, type SelectableInvoice,
 } from "@/app/(app)/invoices/invoice-selection";
 import { ItemPriceTable } from "@/app/(app)/invoices/prices/item-price-table";
+import { RateCardImportForm } from "@/app/(app)/invoices/rate-cards/import/import-form";
+import { sharedCardWarning } from "@/lib/domain/rate-cards";
 import { StatementSelection } from "@/app/(app)/invoices/statements/statement-selection";
 import type { StatementListRow } from "@/lib/domain/statement";
 import { AddItemCard } from "@/app/(app)/invoices/prices/add-item-card";
 import { LotPriceCard } from "@/app/(app)/invoices/prices/lot-price-card";
 import { StatusTrack } from "@/app/(app)/orders/[id]/status-track";
 import type { LaundryPriceRow } from "@/lib/domain/laundry-billing";
-import { buildItemPriceRows } from "@/lib/domain/laundry-prices";
+import { buildItemPriceRows, buildRateCardPriceRows } from "@/lib/domain/laundry-prices";
 import type { PriceListItem } from "@/app/(app)/invoices/prices/items";
 import { AssignForm } from "@/app/(app)/my-runs/assign-form";
 import type { DayJob } from "@/lib/runs/my-runs";
@@ -346,8 +348,12 @@ const PREVIEW_PRICE_ROWS: LaundryPriceRow[] = [
   { customer_id: "preview", item_type: "towels", item_id: "i-t22",
     unit_price: 0.2, bag_price: 12, taxable: true },
 ];
-const PREVIEW_CUSTOMER_PRICE_ROWS =
-  buildItemPriceRows(PREVIEW_PRICE_ITEMS, PREVIEW_PRICE_ROWS, "preview");
+// A rate card (0068): T22 priced with a rental price, TW priced, the rest blank
+// and so charged Standard — the three states the card's table has to draw.
+const PREVIEW_RATE_CARD_ROWS = buildRateCardPriceRows(PREVIEW_PRICE_ITEMS, [
+  { item_id: "i-t22", unit_price: 0.2, bag_price: 12, rental_price: 0.3, taxable: true },
+  { item_id: "i-tw", unit_price: 0.25, bag_price: null, rental_price: null, taxable: true },
+], PREVIEW_PRICE_ROWS);
 const PREVIEW_DEFAULT_PRICE_ROWS =
   buildItemPriceRows(PREVIEW_PRICE_ITEMS, PREVIEW_PRICE_ROWS, null);
 
@@ -1092,14 +1098,22 @@ export default function DesignPreviewPage() {
               writable
               submitLabel="Save usual prices"
             />
-            <ItemPriceTable
-              title="Prices for Harbourview Hotel"
-              description="Blank means the usual price, shown under each item code."
-              rows={PREVIEW_CUSTOMER_PRICE_ROWS}
-              customerId="preview"
-              writable
-              submitLabel="Save their prices"
-            />
+            <div id="rate-card-preview" className="space-y-4">
+              <ItemPriceTable
+                title="Prices on this card"
+                description="Per piece, optionally per bag, and optionally a different price for rental laundry."
+                rows={PREVIEW_RATE_CARD_ROWS}
+                rateCardId="preview-card"
+                confirmMessage={sharedCardWarning(37)}
+                writable
+                submitLabel="Save card prices"
+              />
+              <RateCardImportForm
+                items={PREVIEW_PRICE_ITEMS.map((item) => ({ id: item.id, item_code: item.item_code }))}
+                cards={[{ id: "c-hotel", name: "Hotel rates" }]}
+                action={previewApply}
+              />
+            </div>
             <AddItemCard returnTo="/design-preview" />
             <div id="lot-price-preview" className="space-y-4">
               <LotPriceCard unitPriceExGst={42.5} gstRate={0.1} saved writable />

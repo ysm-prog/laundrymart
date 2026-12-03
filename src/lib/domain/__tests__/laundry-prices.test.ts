@@ -245,13 +245,13 @@ describe("priceRowHint", () => {
 
   it("shows the usual price on a customer's screen, override or not", () => {
     const line = hint({ fallback: { unitPrice: 0.24, bagPrice: 12, taxable: true } });
-    expect(line).toBe("Usual price $0.24 \u00b7 $12.00 a bag");
+    expect(line).toBe("Standard price $0.24 \u00b7 $12.00 a bag");
     // And still shows it when they *do* override, because that is the number
     // the person setting the override is deciding against.
     expect(hint({
       price: { unitPrice: 0.2, bagPrice: null, taxable: true },
       fallback: { unitPrice: 0.24, bagPrice: null, taxable: true },
-    })).toBe("Usual price $0.24");
+    })).toBe("Standard price $0.24");
   });
 
   /*

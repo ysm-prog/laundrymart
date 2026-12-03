@@ -58,7 +58,23 @@ export type CarriedAnswers = {
   booking?: string | null;
   lots?: string | null;
   lotNotes?: string | null;
+  /**
+   * The jobs already created this session with "Create Job & Add Another"
+   * (`?made=`, comma-separated ids), so the running summary survives the next
+   * save and a refused one. Ids only — the page reads the numbers back.
+   */
+  made?: string | null;
 };
+
+/** The most jobs the running summary carries; older ones drop off the front. */
+export const MAX_MADE_THIS_SESSION = 40;
+
+/** The ids in a `?made=` value, valid ones only, newest last, capped. */
+export function carriedMade(value: string | null | undefined): string[] {
+  if (!value) return [];
+  const ids = value.split(",").map((id) => id.trim()).filter((id) => UUID.test(id));
+  return [...new Set(ids)].slice(-MAX_MADE_THIS_SESSION);
+}
 
 /** The longest lot note carried in the URL; a longer one is cut rather than dropped. */
 export const MAX_CARRIED_LOT_NOTES = 500;
@@ -105,6 +121,8 @@ export function carryAnswers(path: string, answers: CarriedAnswers): string {
     const notes = answers.lotNotes?.trim();
     if (notes) query.set("lotnotes", notes.slice(0, MAX_CARRIED_LOT_NOTES));
   }
+  const made = carriedMade(answers.made);
+  if (made.length > 0) query.set("made", made.join(","));
   const search = query.toString();
   return search ? `${base}?${search}` : base;
 }
@@ -130,6 +148,7 @@ export function answersFromForm(formData: FormData): CarriedAnswers {
     booking: text("booking_type"),
     lots: text("lot_count"),
     lotNotes: text("lot_notes"),
+    made: text("made"),
   };
 }
 
@@ -214,26 +233,28 @@ export function carriedItems(value: string | null | undefined): OrderItemInput[]
 }
 
 /**
- * "Create and take another" (2026-12-03): the field the second save button
- * posts, and where the counter lands after it.
+ * "Create Job & Add Another" (2026-12-03, the client's requirement 1): the field
+ * the second save button posts, and where the counter lands after it.
  *
  * The next job is for the **same customer, received the same day, the same
- * way** — that is the case it exists for, a customer handing over several lots
- * at once, or a backdated day being keyed in job after job. Nothing else is
- * carried: the laundry rows start from the customer's last job as they always
- * do, and a collection (`?pickup=`) is never carried, because one collection is
- * taken in as one job and a second take-in would be refused.
+ * way**, with the **Laundry by Lot switch kept** if it was on (decision 4) and
+ * the **laundry rows cleared** (`fresh=1` skips the last-job prefill, decision
+ * 10). Each job saved this way joins `made`, the running summary above the form.
+ * A collection (`?pickup=`) is never carried: one collection is one job (0050).
  */
 export const TAKE_ANOTHER_FIELD = "then";
 export const TAKE_ANOTHER_VALUE = "another";
 
-export function takeAnotherHref(answers: Pick<CarriedAnswers, "customer" | "received" | "via" | "picked" | "collector">): string {
-  return carryAnswers("/orders/new", {
+export function takeAnotherHref(answers: CarriedAnswers, createdId: string): string {
+  const path = carryAnswers("/orders/new", {
     customer: answers.customer,
     received: answers.received,
     via: answers.via,
     picked: answers.picked,
     collector: answers.collector,
+    // The switch only, never the count or the notes: the next job is its own.
+    booking: answers.booking === "lot" ? "lot" : undefined,
+    made: [...carriedMade(answers.made), createdId].join(","),
   });
+  return `${path}${path.includes("?") ? "&" : "?"}fresh=1`;
 }
-

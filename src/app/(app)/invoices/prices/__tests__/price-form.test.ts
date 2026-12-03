@@ -36,7 +36,7 @@ describe("parsePriceForm", () => {
     expect(parsed).toMatchObject({ ok: true });
     if (!parsed.ok) return;
     expect(parsed.entries).toEqual([
-      { itemId: T22, unitPrice: 0.24, bagPrice: null, taxable: true },
+      { itemId: T22, unitPrice: 0.24, bagPrice: null, rentalPrice: null, taxable: true },
     ]);
     expect(parsed.cleared).toEqual([TW]);
   });
@@ -49,7 +49,7 @@ describe("parsePriceForm", () => {
   it("keeps a bag price without a piece price", () => {
     const parsed = parsePriceForm(form([HTW], { [bagField(HTW)]: "12" }));
     expect(parsed.ok && parsed.entries).toEqual([
-      { itemId: HTW, unitPrice: 0, bagPrice: 12, taxable: false },
+      { itemId: HTW, unitPrice: 0, bagPrice: 12, rentalPrice: null, taxable: false },
     ]);
   });
 
@@ -114,7 +114,7 @@ describe("parsePriceForm", () => {
     // well, and the action would insert and delete the same price in one save.
     const parsed = parsePriceForm(form([T22, T22], { [unitField(T22)]: "1.50" }));
     expect(parsed.ok && parsed.entries).toEqual([
-      { itemId: T22, unitPrice: 1.5, bagPrice: null, taxable: false },
+      { itemId: T22, unitPrice: 1.5, bagPrice: null, rentalPrice: null, taxable: false },
     ]);
     expect(parsed.ok && parsed.cleared).toEqual([]);
   });

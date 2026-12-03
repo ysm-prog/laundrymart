@@ -171,6 +171,7 @@ export function JobForm({
   defaultDueDate, defaultCollectDate, defaultDelivery, defaultReceivedVia,
   defaultPickupDate, defaultPickupDriverId, defaultRows, returnPath,
   entryReceivedVia, intake, lotPrice, defaultBooking, defaultLots, defaultLotNotes,
+  madeThisSession,
 }: {
   action: (formData: FormData) => Promise<void>;
   /** The existing `createCustomer` action — this module adds no customer flow. */
@@ -240,6 +241,12 @@ export function JobForm({
    * priced at the standard lot rate without seeing the figure.
    */
   lotPrice?: { unitPriceExGst: number; gstRate: number } | null;
+  /**
+   * The ids of the jobs already created this session with "Create Job & Add
+   * Another" (`?made=`), posted back so the running summary grows by one each
+   * time (requirement 1).
+   */
+  madeThisSession?: string;
   /** A refused save's Laundry by Lot answers (`?booking=`, `?lots=`, `?lotnotes=`). */
   defaultBooking?: string;
   defaultLots?: string;
@@ -381,9 +388,6 @@ export function JobForm({
     if (defaultLotNotes !== undefined) setLotNotes(defaultLotNotes);
   }
   const lotCount = readLotCount(lots);
-  const lotTotals = lotCount.ok && lotPrice
-    ? lotPricing(lotCount.lots, lotPrice.unitPriceExGst, lotPrice.gstRate) : null;
-
   // When the job is due back. Controlled, so choosing a customer can fill it
   // with their round's next day — until the counter changes it themselves.
   // A date carried back from a refused save counts as one the counter chose.
@@ -412,6 +416,15 @@ export function JobForm({
   const [defaults, setDefaults] = useState<IntakeDefaults | null>(
     editing ? null : intake?.initial ?? null,
   );
+  // The customer's card's lot price where it sets one (0068), else the laundry's
+  // own — the price the booking trigger will fix. Only ever for a role that was
+  // handed `lotPrice` at all, since the card's lot price rides on the same rule.
+  const customerDefaults = defaults && defaults.customerId === customerId ? defaults : null;
+  const cardLotPrice = customerDefaults?.rateCard?.lotPriceExGst ?? null;
+  const effectiveLotPrice = lotPrice && cardLotPrice !== null
+    ? { ...lotPrice, unitPriceExGst: cardLotPrice } : lotPrice;
+  const lotTotals = lotCount.ok && effectiveLotPrice
+    ? lotPricing(lotCount.lots, effectiveLotPrice.unitPriceExGst, effectiveLotPrice.gstRate) : null;
   // The received date is controlled only so the return dates below can take it
   // as their floor. Any earlier day may be chosen (2026-11-23): jobs are entered
   // after the fact, several days at a time, so the floor is the day the laundry
@@ -644,6 +657,7 @@ export function JobForm({
         {seed ? <input type="hidden" name="source_pickup_id" value={seed.source_pickup_id} /> : null}
         {deliveryRequired ? <input type="hidden" name="delivery_required" value="on" /> : null}
         {customAddress ? <input type="hidden" name="use_custom_address" value="on" /> : null}
+        {madeThisSession ? <input type="hidden" name="made" value={madeThisSession} /> : null}
 
         {/* ------------------------------------------------------ customer --- */}
         <FormSection
@@ -691,6 +705,16 @@ export function JobForm({
                   <Detail label="Email" value={selected.billing_email} />
                   <Detail label="Billing address" value={selected.billing_address} />
                   <Detail label="Delivery address" value={selected.delivery_address} />
+                  {/* Requirement 2.4: the card that prices this job, for reference.
+                      Only once this customer's own defaults have landed — never a
+                      previous customer's answer. */}
+                  {!editing && customerDefaults ? (
+                    <Detail label="Rate card"
+                            value={customerDefaults.rateCard
+                              ? `${customerDefaults.rateCard.name} (${customerDefaults.rateCard.code})`
+                                + (customerDefaults.rateCard.isActive ? "" : " — inactive")
+                              : "Standard prices (no rate card assigned)"} />
+                  ) : null}
                 </dl>
               </div>
             ) : (
@@ -1340,7 +1364,7 @@ export function JobForm({
           {editing || seed ? null : (
             <SubmitButton variant="secondary" pendingLabel="Creating…"
                           name={TAKE_ANOTHER_FIELD} value={TAKE_ANOTHER_VALUE}>
-              Create and take another
+              Create Job &amp; Add Another
             </SubmitButton>
           )}
           {editing

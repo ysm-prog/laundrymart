@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireCapability } from "@/lib/auth/context";
 import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/roles";
@@ -87,9 +88,11 @@ export default async function LaundryPricesPage() {
         />
 
         <Notice tone="info">
-          These are your usual prices, by item code. A customer who has agreed something different
-          gets their own list on their page — anything left blank there falls back to the price
-          here. Enter what the customer pays, GST included.
+          These are your <strong>Standard</strong> prices, by item code — what every customer on no
+          rate card pays, and what a rate card charges for any code it leaves blank. A customer who
+          has agreed something different is put on a{" "}
+          <Link href="/invoices/rate-cards" className="text-primary hover:underline">rate card</Link>.
+          Enter what the customer pays, GST included.
         </Notice>
 
         {/*
@@ -138,11 +141,11 @@ export default async function LaundryPricesPage() {
         ) : null}
 
         <ItemPriceTable
-          title="Your usual prices"
+          title="Standard prices"
           description="Price per piece for counted laundry, and an optional price per bag for bulk lots."
           rows={rows}
           writable={writable}
-          submitLabel="Save usual prices"
+          submitLabel="Save Standard prices"
         />
 
         {lotPrice ? (

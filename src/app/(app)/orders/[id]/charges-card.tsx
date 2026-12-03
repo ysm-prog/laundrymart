@@ -132,9 +132,9 @@ export async function ChargesCard({
               button made: it refused outright without a card, and every customer
               on this deployment has none. */}
           {/* Brief 3.10: say what *does* price it, not that somebody types it in. */}
-          No contract rates — priced from the customer&rsquo;s own prices, their rate card, your{" "}
+          No contract rates — priced from the customer&rsquo;s rate card, then{" "}
           <Link href="/invoices/prices" className="text-primary hover:underline">
-            usual prices
+            Standard prices
           </Link>
           , then the item&rsquo;s own selling price.{" "}
           <Link href={`/customers/${customerId}`} className="text-primary hover:underline">

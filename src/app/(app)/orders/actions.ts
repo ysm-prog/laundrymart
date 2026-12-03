@@ -453,9 +453,9 @@ export async function createOrder(formData: FormData): Promise<void> {
   // made. The job is saved either way; only where the counter lands differs.
   const another = formData.get(TAKE_ANOTHER_FIELD) === TAKE_ANOTHER_VALUE;
   const landing = another
-    ? takeAnotherHref(answersFromForm(formData))
+    ? takeAnotherHref(answersFromForm(formData), order.id)
     : `/orders/${order.id}`;
-  const nextNote = another ? " Taking the next job for the same customer." : "";
+  const nextNote = another ? " Enter the next job for the same customer." : "";
 
   if (can(session.role, "orders.status")
       && await laundryWorkflow(supabase, session.tenantId) === "simplified") {

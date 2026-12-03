@@ -5,7 +5,12 @@ import { itemPriceListFor, type LaundryPriceRow, type RateCardPriceRow } from ".
 import { buildItemPriceRows, buildRateCardPriceRows, effectiveListPrice, priceRowHint } from "../laundry-prices";
 import { priceJob } from "../job-pricing";
 import type { OrderItemInput } from "../laundry-orders";
-import { RATE_CARD_NAME_MAX, rateCardDeleteConsequence, readRateCardForm } from "../rate-cards";
+import {
+  RATE_CARD_NAME_MAX, duplicateName, orSearchTerm, rateCardDeactivateConsequence, readRateCardForm,
+  sharedCardWarning,
+} from "../rate-cards";
+import { priceChanges } from "../rate-card-audit";
+import { parseCsv, planRateCardImport } from "../rate-card-import";
 import { can, membershipRolesWith, ROLES } from "@/lib/roles";
 
 const root = join(__dirname, "../../../..");
@@ -16,8 +21,9 @@ const usual = (item_id: string, unit_price: number): LaundryPriceRow =>
   ({ customer_id: null, item_type: "towels", item_id, unit_price, bag_price: null, taxable: true });
 const own = (item_id: string, unit_price: number): LaundryPriceRow =>
   ({ customer_id: CUSTOMER, item_type: "towels", item_id, unit_price, bag_price: null, taxable: true });
-const card = (item_id: string, unit_price: number, bag_price: number | null = null): RateCardPriceRow =>
-  ({ item_id, unit_price, bag_price, taxable: true });
+const card = (item_id: string, unit_price: number, bag_price: number | null = null,
+              rental_price: number | null = null): RateCardPriceRow =>
+  ({ item_id, unit_price, bag_price, rental_price, taxable: true });
 
 describe("the rate card tier (0068): own price, then the card, then the usual price", () => {
   const rows = [usual("tw", 0.22), usual("gtw", 0.38), own("tw", 0.2), usual("bt", 1.1)];
@@ -83,7 +89,7 @@ describe("the price screens show what a blank field would charge", () => {
 
     const tw = rows.find((row) => row.item.id === "tw")!;
     expect(tw.fallbackFrom).toBe("usual");
-    expect(priceRowHint(tw)).toBe("Usual price $0.22");
+    expect(priceRowHint(tw)).toBe("Standard price $0.22");
   });
 
   it("the usual list is untouched by rate cards", () => {
@@ -102,7 +108,7 @@ describe("the price screens show what a blank field would charge", () => {
 
 describe("reading a rate card's name", () => {
   it("trims and collapses spaces, and treats empty notes as none", () => {
-    expect(readRateCardForm("  Salon   rates ", "  ")).toEqual({ ok: true, value: { name: "Salon rates", notes: null } });
+    expect(readRateCardForm("  Salon   rates ", "  ")).toEqual({ ok: true, value: { name: "Salon rates", description: null } });
   });
 
   it("refuses a blank name and an over-long one, in the database's own limits", () => {
@@ -113,11 +119,29 @@ describe("reading a rate card's name", () => {
       .toMatch(new RegExp(`char_length\\(btrim\\(name\\)\\) between 1 and ${RATE_CARD_NAME_MAX}`));
   });
 
-  it("says who goes back to the usual prices before a card is deleted", () => {
-    expect(rateCardDeleteConsequence("Salon rates", 3, 12))
-      .toBe("“Salon rates” is removed. Its 12 prices are deleted. 3 customers go back to your usual prices. "
-        + "Jobs already approved keep the price they were approved at.");
-    expect(rateCardDeleteConsequence("Empty", 0, 0)).toContain("No customer is on it.");
+  it("says what deactivating does: nobody new, the customers on it keep its prices", () => {
+    expect(rateCardDeactivateConsequence("Salon rates", 3))
+      .toBe("“Salon rates” can no longer be chosen for a customer. "
+        + "The 3 customers already on it keep these prices until you move them to another card.");
+    expect(rateCardDeactivateConsequence("Empty", 0)).toContain("No customer is on it.");
+  });
+
+  it("warns before saving a card two or more customers share, and only then (2.6)", () => {
+    expect(sharedCardWarning(0)).toBeNull();
+    expect(sharedCardWarning(1)).toBeNull();
+    expect(sharedCardWarning(37)).toContain("used by 37 customers");
+  });
+
+  it("offers a duplicate a name nobody has taken", () => {
+    expect(duplicateName("Salon rates", ["Salon rates"])).toBe("Salon rates (copy)");
+    expect(duplicateName("Salon rates", ["Salon rates", "salon rates (COPY)"])).toBe("Salon rates (copy 2)");
+    expect(duplicateName("x".repeat(80), []).length).toBeLessThanOrEqual(RATE_CARD_NAME_MAX);
+  });
+
+  it("makes a search box safe inside a PostgREST or-filter", () => {
+    expect(orSearchTerm("  Glow, (Salon)  ")).toBe("Glow Salon");
+    expect(orSearchTerm("100%_off*")).toBe("100 off");
+    expect(orSearchTerm("   ")).toBeNull();
   });
 });
 
@@ -173,5 +197,91 @@ describe("the seams a form posts across", () => {
       const tail = code.slice(write.index!, write.index! + 200);
       expect(tail).toMatch(/\.eq\("tenant_id", session\.tenantId\)/);
     }
+  });
+});
+
+describe("rental laundry is charged the card's rental price (decision 9)", () => {
+  const list = itemPriceListFor(CUSTOMER, [], [card("tw", 0.25, 12, 0.4)]);
+  const row = (ownership: string | null, extra: Partial<OrderItemInput> = {}): OrderItemInput =>
+    ({ item_id: "tw", item_type: "towels", quantity_type: "exact", exact_quantity: 10, ownership, ...extra });
+
+  it("uses the rental price on a row marked rental", () => {
+    expect(priceJob({ items: [row("rental")], rateLines: [], itemPriceList: list }).lines[0])
+      .toMatchObject({ unit_price: 0.4, amount: 4 });
+  });
+
+  it("uses the piece price on own laundry, and on a row nobody marked", () => {
+    expect(priceJob({ items: [row("own")], rateLines: [], itemPriceList: list }).lines[0]!.unit_price).toBe(0.25);
+    expect(priceJob({ items: [row(null)], rateLines: [], itemPriceList: list }).lines[0]!.unit_price).toBe(0.25);
+  });
+
+  it("uses the piece price for rental where the card sets no rental price", () => {
+    const plain = itemPriceListFor(CUSTOMER, [], [card("tw", 0.25)]);
+    expect(priceJob({ items: [row("rental")], rateLines: [], itemPriceList: plain }).lines[0]!.unit_price).toBe(0.25);
+  });
+
+  it("keeps a bag rate a bag rate, rental or not", () => {
+    const bagged = row("rental", { quantity_type: "bulk_lot", exact_quantity: null, bag_count: 2 });
+    expect(priceJob({ items: [bagged], rateLines: [], itemPriceList: list }).lines[0])
+      .toMatchObject({ unit_price: 12, quantity: 2 });
+  });
+});
+
+describe("the audit of a price save records each changed code, before and after (2.12)", () => {
+  const stored = [{ item_id: "tw", unit_price: "0.25", bag_price: null, rental_price: null, taxable: true },
+                  { item_id: "bt", unit_price: "2.00", bag_price: null, rental_price: null, taxable: true }];
+  const labels = new Map([["tw", "TW — Towels"], ["bt", "BT — Bath towel"], ["ht", "HT — Hand towel"]]);
+
+  it("records a change, a new code and a cleared code, and nothing for a code posted unchanged", () => {
+    const changes = priceChanges(stored, [
+      { itemId: "tw", unitPrice: 0.3, bagPrice: null, rentalPrice: null, taxable: true },
+      { itemId: "bt", unitPrice: 2, bagPrice: null, rentalPrice: null, taxable: true },
+      { itemId: "ht", unitPrice: 1.2, bagPrice: null, rentalPrice: null, taxable: true },
+    ], [], labels);
+    expect(changes).toEqual([
+      { item: "TW — Towels", from: { unit: 0.25, bag: null, rental: null, taxable: true },
+        to: { unit: 0.3, bag: null, rental: null, taxable: true } },
+      { item: "HT — Hand towel", from: null, to: { unit: 1.2, bag: null, rental: null, taxable: true } },
+    ]);
+    expect(priceChanges(stored, [], ["bt"], labels)).toEqual([
+      { item: "BT — Bath towel", from: { unit: 2, bag: null, rental: null, taxable: true }, to: null },
+    ]);
+  });
+});
+
+describe("importing rate cards from a spreadsheet (2.11)", () => {
+  const items = [{ id: "i-tw", item_code: "TW" }, { id: "i-bt", item_code: "BT" }];
+  const cards = [{ id: "c-hotel", name: "Hotel rates" }];
+  const plan = (csv: string) => planRateCardImport(parseCsv(csv), { items, cards });
+
+  it("reads codes down the side and one card per column, creating new cards and updating old ones", () => {
+    const result = plan("Item code,Salon rates,hotel RATES,Hotel rates (rental)\r\nTW,0.25,$0.30,0.35\nBT,2.00,2.50,\nLOT,35,45,\n");
+    expect(result.errors).toEqual([]);
+    expect(result.cellCount).toBe(7);
+    const salon = result.cards.find((c) => c.name === "Salon rates")!;
+    expect(salon.existingId).toBeNull();
+    expect(salon.prices.get("i-tw")).toEqual({ unit: 0.25 });
+    expect(salon.lotPriceExGst).toBe(35);
+    const hotel = result.cards.find((c) => c.existingId === "c-hotel")!;
+    expect(hotel.prices.get("i-tw")).toEqual({ unit: 0.3, rental: 0.35 });
+    expect(hotel.prices.get("i-bt")).toEqual({ unit: 2.5 });
+  });
+
+  it("treats a blank cell as no change, and lists unknown codes rather than failing", () => {
+    const result = plan("Code,Salon\nTW,\nXX9,1.00\n");
+    expect(result.cellCount).toBe(0);
+    expect(result.unknownCodes).toEqual(["XX9"]);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("refuses a bad number, a repeated code and a header with no card", () => {
+    expect(plan("Code,Salon\nTW,abc\n").errors[0]).toContain("is not a price");
+    expect(plan("Code,Salon\nTW,1\ntw,2\n").errors[0]).toContain("more than one row");
+    expect(plan("Code\nTW\n").errors[0]).toContain("names no rate card");
+    expect(plan("Code,Salon\nLOT,0\n").errors[0]).toContain("lot price");
+  });
+
+  it("reads quoted CSV, commas and doubled quotes included", () => {
+    expect(parseCsv('a,"b, ""c""",d\r\n\n1,2,3')).toEqual([["a", 'b, "c"', "d"], ["1", "2", "3"]]);
   });
 });

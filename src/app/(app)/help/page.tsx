@@ -155,7 +155,7 @@ const GLOSSARY: Array<{ term: string; also?: string; meaning: string }> = [
   },
   {
     term: "Rate card", also: "price band, tier",
-    meaning: "A named price list \u2014 such as salon rates or hotel rates \u2014 priced by item code under Billing \u203a Rate cards, and put on as many customers as it fits from their Billing & pricing card. A customer's own price still beats it, and a code the card leaves blank charges your usual price. Change a card's price and every customer on it is charged the new one from then on; a job already approved keeps the price it was approved at.",
+    meaning: "A named price list \u2014 such as salon rates or hotel rates \u2014 priced by item code under Billing \u203a Rate cards, and put on as many customers as it fits from their Billing & pricing card. A code the card leaves blank charges Standard, your usual price; a customer on no card pays Standard. A card can also set a lot price and a separate price for rental laundry. Change a card's price and every customer on it is charged the new one from then on; a job already priced keeps its price. Cards are deactivated rather than deleted, and can be duplicated or imported from a spreadsheet.",
   },
   {
     term: "Contract rates", also: "agreement version",
@@ -163,7 +163,7 @@ const GLOSSARY: Array<{ term: string; also?: string; meaning: string }> = [
   },
   {
     term: "Laundry price", also: "price list, rate",
-    meaning: "What you charge for each item code \u2014 per piece, and optionally per bag for bulk lots. Billing \u203a Laundry prices holds your usual prices; a customer who has agreed something different has their own list on their page. In order, a job is priced from contract rates, then the customer's own price, then their rate card, then your usual price. Change a price and it is used by every job you price or approve from then on, and wherever you pick that item on a charge or an invoice line \u2014 but a job you have already approved keeps the price it was approved at, even on a draft invoice. An item code with no price anywhere falls back to the item's own selling price, and one with neither is left off and reported rather than billed at nothing.",
+    meaning: "What you charge for each item code \u2014 per piece, and optionally per bag for bulk lots. Billing \u203a Laundry prices holds your usual prices, called Standard; a customer who has agreed something different is put on a rate card. In order, a job is priced from contract rates, then the customer's rate card, then Standard. Change a price and it is used by every job you price or approve from then on, and wherever you pick that item on a charge or an invoice line \u2014 but a job you have already approved keeps the price it was approved at, even on a draft invoice. An item code with no price anywhere falls back to the item's own selling price, and one with neither is left off and reported rather than billed at nothing.",
   },
   {
     term: "Billing method",

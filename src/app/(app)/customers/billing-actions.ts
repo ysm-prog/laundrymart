@@ -68,12 +68,15 @@ export async function updateCustomerBilling(formData: FormData): Promise<void> {
   // into a sentence rather than a foreign-key message.
   if (parsed.data.rate_card_id) {
     const { data: card } = await supabase
-      .from("rate_cards").select("id")
+      .from("rate_cards").select("id, is_active")
       .eq("tenant_id", session.tenantId)
       .eq("id", parsed.data.rate_card_id)
-      .maybeSingle<{ id: string }>();
+      .maybeSingle<{ id: string; is_active: boolean }>();
     if (!card) {
       return fail(detail, "That rate card could not be found. Reload the page and choose again.");
+    }
+    if (!card.is_active && parsed.data.rate_card_id !== before.rate_card_id) {
+      return fail(detail, "That rate card is inactive, so it cannot be assigned. Choose an active card, or activate it first.");
     }
   }
 
@@ -96,6 +99,15 @@ export async function updateCustomerBilling(formData: FormData): Promise<void> {
     .eq("tenant_id", session.tenantId);
   if (error) return fail(detail, describeDbError(error));
 
+  // Requirement 2.12: an assignment change names the cards, not just their ids.
+  const cardIds = [before.rate_card_id, parsed.data.rate_card_id].filter((id): id is string => Boolean(id));
+  const { data: namedCards } = cardIds.length === 0
+    ? { data: [] as Array<{ id: string; code: string; name: string }> }
+    : await supabase.from("rate_cards").select("id, code, name")
+        .eq("tenant_id", session.tenantId).in("id", cardIds)
+        .returns<Array<{ id: string; code: string; name: string }>>();
+  const cardNames = new Map((namedCards ?? []).map((card) => [card.id, `${card.name} (${card.code})`]));
+
   // Worth an audit row on its own: changing how somebody is billed, or which
   // rate card prices them, is the change most likely to be queried later.
   await recordAudit(session, {
@@ -107,7 +119,11 @@ export async function updateCustomerBilling(formData: FormData): Promise<void> {
         from: before.rate_card_agreement_id,
         to: parsed.data.rate_card_agreement_id ?? null,
       },
-      rate_card: { from: before.rate_card_id, to: parsed.data.rate_card_id ?? null },
+      rate_card: {
+        from: before.rate_card_id, to: parsed.data.rate_card_id ?? null,
+        fromName: cardNames.get(before.rate_card_id ?? "") ?? (before.rate_card_id ? null : "Standard"),
+        toName: cardNames.get(parsed.data.rate_card_id ?? "") ?? (parsed.data.rate_card_id ? null : "Standard"),
+      },
       payment_terms_days: { from: before.payment_terms_days, to: parsed.data.payment_terms_days },
     },
   });

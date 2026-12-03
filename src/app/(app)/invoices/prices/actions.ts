@@ -39,10 +39,14 @@ import { parsePriceForm, PRESENT_FIELD } from "./price-form";
 export async function saveLaundryPrices(formData: FormData): Promise<void> {
   const session = await assertCapability("invoices.write");
 
+  // Customers' own price lists were retired into rate cards (0068). A form that
+  // still posts a customer is refused rather than writing a row no screen shows.
   const rawCustomer = formData.get("customer_id");
-  const customerId = typeof rawCustomer === "string" && rawCustomer.trim() !== ""
-    ? rawCustomer.trim()
-    : null;
+  if (typeof rawCustomer === "string" && rawCustomer.trim() !== "") {
+    return fail("/invoices/rate-cards",
+      "A customer's prices are now set on their rate card. Open Rate cards to change them.");
+  }
+  const customerId: string | null = null;
   const path = returnTo(formData, customerId ? `/customers/${customerId}/prices` : "/invoices/prices");
 
   const present = [...new Set(

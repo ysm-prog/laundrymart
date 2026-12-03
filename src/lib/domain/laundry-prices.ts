@@ -66,6 +66,8 @@ export type PriceValue = {
   unitPrice: number;
   bagPrice: number | null;
   taxable: boolean;
+  /** A rate card's rental price (0068); absent on the usual list. */
+  rentalPrice?: number | null;
 };
 
 /* ------------------------------------------------------ the item_type column */
@@ -94,7 +96,8 @@ export function laundryPriceItemType(item: Pick<PricedItem, "laundry_category">)
 /* --------------------------------------------------------- building the rows */
 
 const toValue = (price: LaundryPrice | undefined): PriceValue | null =>
-  price ? { unitPrice: price.unitPrice, bagPrice: price.bagPrice, taxable: price.taxable } : null;
+  price ? { unitPrice: price.unitPrice, bagPrice: price.bagPrice, taxable: price.taxable,
+            ...(price.rentalPrice ? { rentalPrice: price.rentalPrice } : {}) } : null;
 
 /**
  * This scope's price for each item, and what it falls back to.
@@ -173,7 +176,10 @@ export function buildRateCardPriceRows<T extends PricedItem>(
 function cardPriceMap(cardRows: readonly RateCardPriceRow[]): Map<string, LaundryPrice> {
   const map = new Map<string, LaundryPrice>();
   for (const row of cardRows) {
-    if (!map.has(row.item_id)) map.set(row.item_id, toPrice({ ...row, customer_id: null, item_type: "" }));
+    if (map.has(row.item_id)) continue;
+    const rental = row.rental_price === null || row.rental_price === undefined ? null : toNumber(row.rental_price);
+    map.set(row.item_id, { ...toPrice({ ...row, customer_id: null, item_type: "" }),
+                           rentalPrice: rental !== null && rental > 0 ? rental : null });
   }
   return map;
 }
@@ -288,7 +294,7 @@ export function liveItemRate(
  */
 export function priceRowHint(row: ItemPriceRow): string | null {
   if (row.fallback) {
-    const from = row.fallbackFrom === "rate_card" ? "Rate card price" : "Usual price";
+    const from = row.fallbackFrom === "rate_card" ? "Rate card price" : "Standard price";
     return `${from} ${money(row.fallback.unitPrice)}`
       + (row.fallback.bagPrice ? ` \u00b7 ${money(row.fallback.bagPrice)} a bag` : "");
   }

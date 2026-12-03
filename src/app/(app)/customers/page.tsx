@@ -17,9 +17,19 @@ export const metadata = { title: "Customers" };
 export const dynamic = "force-dynamic";
 
 type Search = {
-  q?: string; status?: string; round?: string; page?: string; error?: string; ok?: string;
+  q?: string; status?: string; round?: string; ratecard?: string; page?: string; error?: string; ok?: string;
 };
-const FILTER_KEYS = ["q", "status", "round"] as const;
+const FILTER_KEYS = ["q", "status", "round", "ratecard"] as const;
+
+/**
+ * Which customers are on a rate card (0068). "Standard (no card)" is the list
+ * requirement 2.11 asks to be clearly identified, so nobody is billed Standard
+ * by accident. Offered only to a role that may read prices.
+ */
+const RATE_CARD_FILTERS = [
+  { value: "none", label: "Standard (no card)" },
+  { value: "set", label: "On a rate card" },
+] as const;
 
 /**
  * Whether the customer is on a round (brief 2.2). "No round" is the list the
@@ -78,11 +88,18 @@ export default async function CustomersPage({
               basePath="/customers" params={params} name="round" label="Round"
               allLabel="Any round" options={ROUND_FILTERS}
             />
+            {can(session.role, "pricing.read") ? (
+              <FilterChips
+                basePath="/customers" params={params} name="ratecard" label="Rate card"
+                allLabel="Any pricing" options={RATE_CARD_FILTERS}
+              />
+            ) : null}
           </>
         }
       />
       <Suspense key={JSON.stringify(params)} fallback={<SkeletonRows rows={6} />}>
         <CustomerList params={params} canWrite={can(session.role, "customers.write")}
+                      showRateCards={can(session.role, "pricing.read")}
                       tenantId={session.tenantId} />
       </Suspense>
     </div>
@@ -90,8 +107,8 @@ export default async function CustomersPage({
 }
 
 async function CustomerList({
-  params, canWrite, tenantId,
-}: { params: Search; canWrite: boolean; tenantId: string }) {
+  params, canWrite, tenantId, showRateCards,
+}: { params: Search; canWrite: boolean; tenantId: string; showRateCards: boolean }) {
   const supabase = await createClient();
   const page = pageFrom(params.page);
   const [from, to] = rangeFor(page);
@@ -101,7 +118,7 @@ async function CustomerList({
     .select(
       "id, customer_number, business_name, trading_name, abn, billing_suburb, billing_state, " +
       "billing_email, phone, payment_terms_days, purchase_order_number, special_instructions, " +
-      "notes, status, depot_id, created_at, collection_board_id, collection_weekday",
+      "notes, status, depot_id, created_at, collection_board_id, collection_weekday, rate_card_id",
       { count: "exact" },
     )
     .is("deleted_at", null)
@@ -111,6 +128,8 @@ async function CustomerList({
   if (params.status) query = query.eq("status", params.status);
   if (params.round === "none") query = query.is("collection_board_id", null);
   if (params.round === "set") query = query.not("collection_board_id", "is", null);
+  if (showRateCards && params.ratecard === "none") query = query.is("rate_card_id", null);
+  if (showRateCards && params.ratecard === "set") query = query.not("rate_card_id", "is", null);
   if (params.q) {
     const term = `%${params.q}%`;
     query = query.or(
@@ -118,10 +137,16 @@ async function CustomerList({
     );
   }
 
-  const [{ data, count, error }, boards] = await Promise.all([
+  const [{ data, count, error }, boards, { data: cards }] = await Promise.all([
     query.returns<Customer[]>(),
     listActiveBoards(supabase, tenantId),
+    // Card names only for a role that may read prices; §23, named by tenant.
+    showRateCards
+      ? supabase.from("rate_cards").select("id, name").eq("tenant_id", tenantId)
+          .returns<Array<{ id: string; name: string }>>()
+      : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
   ]);
+  const cardName = new Map((cards ?? []).map((card) => [card.id, card.name]));
   if (error) throw new Error(error.message);
   const boardName = new Map(boards.map((board) => [board.id, board.name]));
   const roundOf = (row: Customer): string | null => row.collection_board_id
@@ -158,6 +183,13 @@ async function CustomerList({
           },
           { header: "Terms", cell: (row) => `${row.payment_terms_days} days`, hideBelow: "lg" },
           { header: "Round", cell: (row) => roundOf(row) ?? "—", hideBelow: "md" },
+          ...(showRateCards ? [{
+            header: "Rate card",
+            cell: (row: Customer) => row.rate_card_id
+              ? cardName.get(row.rate_card_id) ?? "—"
+              : <span className="text-muted-foreground">Standard</span>,
+            hideBelow: "md" as const,
+          }] : []),
           { header: "Status", cell: (row) => <StatusBadge status={row.status} /> },
         ]}
       />

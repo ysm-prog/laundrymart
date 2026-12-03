@@ -56,6 +56,12 @@ export type LaundryPrice = {
    * the tenant default.
    */
   source: "customer" | "rate_card" | "default";
+  /**
+   * The card's price for a job row marked *rental* (0068, decision 9), where the
+   * card sets one. Null everywhere else: the unit price applies to rental and
+   * own laundry alike.
+   */
+  rentalPrice?: number | null;
 };
 
 /**
@@ -67,6 +73,7 @@ export type RateCardPriceRow = {
   item_id: string;
   unit_price: number | string | null;
   bag_price: number | string | null;
+  rental_price?: number | string | null;
   taxable: boolean;
 };
 
@@ -164,7 +171,11 @@ export function itemPriceListFor(
     const own = rows.find((row) => row.customer_id === customerId && row.item_id === itemId);
     if (own) { prices.set(itemId, toPrice(own, "customer")); continue; }
     const card = cardRows.find((row) => row.item_id === itemId);
-    if (card) { prices.set(itemId, toPrice({ ...card, customer_id: null, item_type: "" }, "rate_card")); continue; }
+    if (card) {
+      prices.set(itemId, { ...toPrice({ ...card, customer_id: null, item_type: "" }, "rate_card"),
+                           rentalPrice: positiveOrNull(card.rental_price) });
+      continue;
+    }
     const fallback = rows.find((row) => row.customer_id === null && row.item_id === itemId);
     if (fallback) prices.set(itemId, toPrice(fallback, "default"));
   }
@@ -182,6 +193,13 @@ export function itemPriceListFor(
  */
 export function defaultPriceList(rows: readonly LaundryPriceRow[]): Map<ItemType, LaundryPrice> {
   return priceListFor("__no-customer__", rows);
+}
+
+/** A rental price, or null where none is set (zero is "not set", never a free line). */
+function positiveOrNull(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  const parsed = toNumber(value);
+  return parsed > 0 ? parsed : null;
 }
 
 /** `numeric` columns arrive as strings over PostgREST; a bad value is not a price. */

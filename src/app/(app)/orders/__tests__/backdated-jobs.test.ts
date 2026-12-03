@@ -161,7 +161,7 @@ describe("a refused save keeps the received date", () => {
   });
 
   it("counts the suggested return date from the received date", () => {
-    expect(create).toMatch(/intakeDefaultsFor\(session\.tenantId, chosenCustomer, params\.received\)/);
+    expect(create).toMatch(/intakeDefaultsFor\(session\.tenantId, chosenCustomer, params\.received,/);
     expect(form).toMatch(/intake\.load\(id, received\)/);
     expect(form).toMatch(/intake\.load\(customerId, value\)/);
   });

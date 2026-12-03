@@ -67,11 +67,16 @@ export async function BillingAndPricing({
   // here is posted straight back into a write scoped to one laundry.
   const { data: priceCards } = await supabase
     .from("rate_cards")
-    .select("id, name")
+    .select("id, code, name, is_active")
     .eq("tenant_id", tenantId)
     .order("name")
-    .returns<Array<{ id: string; name: string }>>();
+    .returns<Array<{ id: string; code: string; name: string; is_active: boolean }>>();
   const priceCard = (priceCards ?? []).find((card) => card.id === customer.rate_card_id) ?? null;
+  // An inactive card cannot be newly assigned (decision 3, refused by 0068's
+  // guard too), but the one the customer is already on stays in the list —
+  // otherwise the select would show nothing chosen and the next save would
+  // silently move them to Standard.
+  const assignable = (priceCards ?? []).filter((card) => card.is_active || card.id === customer.rate_card_id);
 
   const { data: rates } = customer.rate_card_agreement_id
     ? await supabase
@@ -98,17 +103,22 @@ export async function BillingAndPricing({
           <input type="hidden" name="id" value={customerId} />
 
           <Field
-            label="Rate card"
+            label="Assigned rate card"
             name="rate_card_id"
-            hint={(priceCards ?? []).length === 0
+            hint={assignable.length === 0
               ? "You have no rate cards yet. Make one under Billing › Rate cards, then choose it here."
-              : "Their price for each item code, where they have no price of their own. Changing it never alters an invoice already raised."}
+              : priceCard && !priceCard.is_active
+                ? "Their card is inactive: they keep its prices until you choose another."
+                : "Prices every future job for this customer, at every location. Changing it never alters a job already priced or an invoice already raised."}
           >
             <Select
               name="rate_card_id"
               defaultValue={customer.rate_card_id}
-              placeholder="No rate card — your usual prices"
-              options={(priceCards ?? []).map((card) => ({ value: card.id, label: card.name }))}
+              placeholder="Standard prices (no rate card)"
+              options={assignable.map((card) => ({
+                value: card.id,
+                label: `${card.name} (${card.code})${card.is_active ? "" : " — inactive"}`,
+              }))}
             />
           </Field>
 
@@ -182,7 +192,8 @@ export async function BillingAndPricing({
         </form>
       ) : (
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
-          <ReadRow label="Rate card" value={priceCard?.name ?? "None — usual prices"} />
+          <ReadRow label="Assigned rate card"
+                   value={priceCard ? `${priceCard.name} (${priceCard.code})${priceCard.is_active ? "" : " — inactive"}` : "Standard prices"} />
           <ReadRow label="Contract rates"
                    value={rateCard ? `${rateCard.agreement_number} v${rateCard.version}` : "None"} />
           <ReadRow label="Billing method" value={BILLING_METHOD_LABELS[method]} />
@@ -202,8 +213,8 @@ export async function BillingAndPricing({
               {rateCard
                 ? <>The priced lines on {rateCard.agreement_number} v{rateCard.version}.</>
                 : priceCard
-                  ? <>Priced from the rate card <strong>{priceCard.name}</strong>, beneath any prices of their own.</>
-                  : "Priced from their own prices, then your usual prices."}
+                  ? <>Priced from their rate card <strong>{priceCard.name}</strong>, then Standard for any code it leaves blank.</>
+                  : "Priced from Standard, your usual prices."}
             </p>
           </div>
           <div className="flex flex-wrap gap-x-4">
@@ -232,7 +243,7 @@ export async function BillingAndPricing({
               description={
                 rateCard
                   ? "Nothing on the contract prices their laundry, so their price lists answer instead."
-                  : "Completed jobs are priced from their own prices, then their rate card, then your usual prices (Billing › Laundry prices)."
+                  : "Completed jobs are priced from their rate card, then Standard (Billing › Laundry prices)."
               }
             />
           }

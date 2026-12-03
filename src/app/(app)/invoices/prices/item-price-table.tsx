@@ -3,10 +3,11 @@
 import { useId, useMemo, useState } from "react";
 import { ButtonLink, Card, cx, CONTROL, EmptyState } from "@/components/ui";
 import { SubmitButton } from "@/components/form";
+import { ConfirmSubmit } from "@/components/confirm-submit";
 import { counted } from "@/lib/format";
 import { itemLabel, itemMatches } from "@/lib/domain/items";
 import { priceRowHint, type ItemPriceRow, type PricedItem } from "@/lib/domain/laundry-prices";
-import { bagField, PRESENT_FIELD, taxableField, unitField } from "./price-form";
+import { bagField, PRESENT_FIELD, rentalField, taxableField, unitField } from "./price-form";
 import { saveLaundryPrices } from "./actions";
 import { saveRateCardPrices } from "../rate-cards/actions";
 
@@ -40,6 +41,7 @@ export function ItemPriceTable<T extends PricedItem>({
   rows,
   customerId,
   rateCardId,
+  confirmMessage,
   returnTo,
   writable,
   submitLabel = "Save prices",
@@ -54,6 +56,11 @@ export function ItemPriceTable<T extends PricedItem>({
    * shape and a second copy would drift.
    */
   rateCardId?: string;
+  /**
+   * Said in a confirm before the save goes (requirement 2.6) — a card several
+   * customers share. Null/absent saves straight away.
+   */
+  confirmMessage?: string | null;
   returnTo?: string;
   writable: boolean;
   submitLabel?: string;
@@ -75,6 +82,10 @@ export function ItemPriceTable<T extends PricedItem>({
   const domId = (field: string) => `${uid}${field}`;
 
   const priced = useMemo(() => rows.filter((row) => row.price !== null).length, [rows]);
+  // A rate card carries a rental column (0068); the usual list does not.
+  const grid = rateCardId
+    ? "sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_auto]"
+    : "sm:grid-cols-[minmax(0,1.6fr)_repeat(2,minmax(0,1fr))_auto]";
 
   // Which rows the filter is showing. Computed as a set of ids rather than a
   // filtered array, because the render below walks *every* row — the hidden ones
@@ -147,11 +158,11 @@ export function ItemPriceTable<T extends PricedItem>({
         <div className="space-y-3">
           {/* Column headings on a wide screen only: below `sm` each row is a
               stacked block with its own labels, the same idea DataTable uses. */}
-          <div className="hidden gap-3 px-1 text-xs font-medium text-muted-foreground sm:grid
-                          sm:grid-cols-[minmax(0,1.6fr)_repeat(2,minmax(0,1fr))_auto]">
+          <div className={cx("hidden gap-3 px-1 text-xs font-medium text-muted-foreground sm:grid", grid)}>
             <span>Item code</span>
             <span>Price per piece</span>
             <span>Price per bag</span>
+            {rateCardId ? <span>Rental price</span> : null}
             <span className="text-right">GST</span>
           </div>
 
@@ -162,8 +173,7 @@ export function ItemPriceTable<T extends PricedItem>({
             const hint = priceRowHint(row);
             return (
               <div key={item.id} hidden={!shown.has(item.id)}
-                   className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1.6fr)_repeat(2,minmax(0,1fr))_auto]
-                              sm:items-center sm:border-0 sm:p-1">
+                   className={cx("grid gap-3 rounded-lg border p-3 sm:items-center sm:border-0 sm:p-1", grid)}>
                 {/* Every rendered row is posted, filtered or not — see the note
                     above. This is what tells the action which codes were on the
                     form, so a blank field can mean "clear this price" without
@@ -185,7 +195,7 @@ export function ItemPriceTable<T extends PricedItem>({
                   <input id={unitId} name={unitName} type="number" step="0.01" min={0}
                          inputMode="decimal" readOnly={!writable}
                          placeholder={fallback
-                           ? (row.fallbackFrom === "rate_card" ? "Rate card price" : "Usual price")
+                           ? (row.fallbackFrom === "rate_card" ? "Rate card price" : "Standard price")
                            : "No price"}
                          defaultValue={price ? price.unitPrice : ""}
                          className={CONTROL} />
@@ -199,6 +209,20 @@ export function ItemPriceTable<T extends PricedItem>({
                          defaultValue={price?.bagPrice ?? ""}
                          className={CONTROL} />
                 </div>
+
+                {rateCardId ? (
+                  <div>
+                    <span className="mb-1 block text-xs text-muted-foreground sm:hidden">Rental price</span>
+                    {/* For a job row marked rental (decision 9). Blank = the piece
+                        price applies to rental and own laundry alike. */}
+                    <input name={rentalField(item.id)} type="number" step="0.01" min={0}
+                           inputMode="decimal" readOnly={!writable}
+                           aria-label={`${itemLabel(item)} rental price`}
+                           placeholder="same as piece"
+                           defaultValue={price?.rentalPrice ?? ""}
+                           className={CONTROL} />
+                  </div>
+                ) : null}
 
                 {/* `relative`, because the label below becomes `sr-only` at `sm`
                     and an absolutely-positioned child needs a containing block
@@ -223,7 +247,12 @@ export function ItemPriceTable<T extends PricedItem>({
           ) : null}
         </div>
 
-        {writable ? <SubmitButton>{submitLabel}</SubmitButton> : null}
+        {writable
+          ? confirmMessage
+            ? <ConfirmSubmit label={submitLabel} variant="primary" eyebrow="Shared rate card"
+                             consequence={confirmMessage} pendingLabel="Saving…" cancelLabel="Don't save yet" />
+            : <SubmitButton>{submitLabel}</SubmitButton>
+          : null}
       </form>
     </Card>
   );

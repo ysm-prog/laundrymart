@@ -2,7 +2,7 @@
 -- list and assign it to customers; pricing roles read it; nobody else does; and
 -- nothing about a card can reach across laundries.
 begin;
-select plan(19);
+select plan(26);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111','counter@example.com'),
@@ -81,6 +81,47 @@ update public.rate_card_prices set unit_price = 0.28
 select is((select unit_price from public.rate_card_prices
             where rate_card_id = 'e0000000-0000-0000-0000-00000000000a'), 0.28::numeric(12,2),
           'and can re-price the card');
+
+-- ------------------------------------------- codes, lot price, deactivation --
+select is((select code from public.rate_cards where id = 'e0000000-0000-0000-0000-00000000000a'),
+          'RC00001', 'a card is given a code from the laundry''s own numbering');
+insert into public.rate_cards (id, tenant_id, name)
+values ('e0000000-0000-0000-0000-00000000000c','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Hotel rates');
+select is((select code from public.rate_cards where id = 'e0000000-0000-0000-0000-00000000000c'),
+          'RC00002', 'and the next card the next code');
+
+update public.rate_cards set lot_price_ex_gst = 35 where id = 'e0000000-0000-0000-0000-00000000000a';
+set local "request.jwt.claim.sub" = '11111111-1111-1111-1111-111111111111';
+insert into public.laundry_orders (id, tenant_id, customer_id, order_number, booking_type, lot_count)
+values ('d0000000-0000-0000-0000-00000000000a','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        'c0000000-0000-0000-0000-00000000000a','LJ00001','lot',10);
+set local "request.jwt.claim.sub" = '33333333-3333-3333-3333-333333333333';
+select is((select unit_price_ex_gst || ':' || total_inc_gst from public.laundry_order_lot_prices
+            where order_id = 'd0000000-0000-0000-0000-00000000000a'), '35.00:385.00',
+          'a lot booked for a customer on the card takes the card''s lot price: 10 x $35 + GST = $385');
+update public.rate_cards set lot_price_ex_gst = 50 where id = 'e0000000-0000-0000-0000-00000000000a';
+select is((select unit_price_ex_gst from public.laundry_order_lot_prices
+            where order_id = 'd0000000-0000-0000-0000-00000000000a'), 35.00::numeric(12,2),
+          'and keeps it when the card''s lot price changes afterwards');
+
+select throws_ok(
+  $$update public.rate_card_prices set rental_price = -1
+     where rate_card_id = 'e0000000-0000-0000-0000-00000000000a'$$,
+  '23514', null, 'a negative rental price is refused');
+
+update public.rate_cards set is_active = false where id = 'e0000000-0000-0000-0000-00000000000c';
+select throws_ok(
+  $$update public.customers set rate_card_id = 'e0000000-0000-0000-0000-00000000000c'
+     where id = 'c0000000-0000-0000-0000-00000000000a'$$,
+  '23514', 'that rate card is inactive, so it cannot be assigned to a customer',
+  'an inactive card cannot be assigned');
+
+update public.rate_cards set is_active = false where id = 'e0000000-0000-0000-0000-00000000000a';
+update public.customers set business_name = 'Glow Salon Pty' where id = 'c0000000-0000-0000-0000-00000000000a';
+select is((select rate_card_id || ':' || business_name from public.customers
+            where id = 'c0000000-0000-0000-0000-00000000000a'),
+          'e0000000-0000-0000-0000-00000000000a:Glow Salon Pty',
+          'a customer on a card that is then deactivated stays on it, and can still be edited');
 
 -- ------------------------------------------------------- everyone else --
 set local "request.jwt.claim.sub" = '11111111-1111-1111-1111-111111111111';

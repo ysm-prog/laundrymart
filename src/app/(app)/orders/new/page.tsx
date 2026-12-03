@@ -13,6 +13,7 @@ import { JobForm } from "../job-form";
 import { loadIntakeDefaults, quoteIntake } from "../intake-actions";
 import { intakeDefaultsFor } from "@/lib/orders/intake";
 import { loadStandardLotPrice } from "@/lib/orders/lot-price";
+import { carriedMade } from "../carry";
 
 export const metadata = { title: "New job" };
 export const dynamic = "force-dynamic";
@@ -40,7 +41,9 @@ export default async function NewJobPage({
 }: {
   searchParams: Promise<{ customer?: string; pickup?: string; via?: string; received?: string;
     due?: string; collect?: string; delivery?: string; picked?: string; collector?: string;
-    rows?: string; booking?: string; lots?: string; lotnotes?: string }>;
+    rows?: string; booking?: string; lots?: string; lotnotes?: string;
+    /** "Create Job & Add Another": the jobs made so far, and leave the rows empty. */
+    made?: string; fresh?: string }>;
 }) {
   const params = await searchParams;
   const session = await requireCapability("orders.write");
@@ -99,8 +102,25 @@ export default async function NewJobPage({
   // server, so the form arrives filled rather than filling a moment later. A
   // collection already carries its own laundry, so it is not prefilled.
   const initialDefaults = chosenCustomer && !collection
-    ? await intakeDefaultsFor(session.tenantId, chosenCustomer, params.received)
+    ? await intakeDefaultsFor(session.tenantId, chosenCustomer, params.received, {
+        includePrices: can(session.role, "pricing.read"),
+        // Requirement 1: the next job's laundry starts empty (decision 10).
+        skipItems: params.fresh === "1",
+      })
     : null;
+
+  // The running summary (requirement 1): every job created this session, read
+  // back by id and named by tenant (§23), so a forged id shows nothing.
+  const madeIds = carriedMade(params.made);
+  const { data: madeJobs } = madeIds.length === 0
+    ? { data: [] as SessionJob[] }
+    : await (await createClient()).from("laundry_orders")
+        .select("id, order_number, booking_type, lot_count")
+        .eq("tenant_id", session.tenantId).in("id", madeIds)
+        .returns<SessionJob[]>();
+  const sessionJobs = madeIds
+    .map((id) => (madeJobs ?? []).find((job) => job.id === id))
+    .filter((job): job is SessionJob => Boolean(job));
 
   // The lot price shown beside Number of Lots: this laundry's standard price
   // today (0067's setting, or the default) at its GST rate — the price 0066's
@@ -133,6 +153,28 @@ export default async function NewJobPage({
       />
 
       {collection ? <CollectionSummary collection={collection} /> : null}
+
+      {sessionJobs.length > 0 ? (
+        <div className="mb-5">
+          <Notice tone="success" title={`${counted(sessionJobs.length, "job")} created for this customer so far`}>
+            <ul className="flex flex-wrap gap-x-4 gap-y-1">
+              {sessionJobs.map((job) => (
+                <li key={job.id}>
+                  <Link href={`/orders/${job.id}`}
+                        className="inline-flex min-h-9 items-center font-medium text-primary hover:underline">
+                    {job.order_number}
+                  </Link>
+                  {job.booking_type === "lot" && job.lot_count
+                    ? <span className="text-muted-foreground"> · {counted(job.lot_count, "lot")}</span> : null}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2">
+              Each is saved on its own. Enter the next one below, or press Create Job to finish.
+            </p>
+          </Notice>
+        </div>
+      ) : null}
 
       {customers.length === 0 ? (
         <div className="mb-5">
@@ -184,6 +226,7 @@ export default async function NewJobPage({
         defaultLots={params.lots}
         defaultLotNotes={params.lotnotes}
         lotPrice={lotPrice}
+        madeThisSession={madeIds.length > 0 ? madeIds.join(",") : undefined}
         returnPath={returnPath}
         // The counter's own screen is a drop-off (the column's default); a
         // collection or a `?via=driver_pickup` link is a driver pickup.
@@ -255,3 +298,5 @@ function CollectionSummary({ collection }: { collection: CollectionToTakeIn }) {
     </div>
   );
 }
+
+type SessionJob = { id: string; order_number: string; booking_type: string | null; lot_count: number | null };

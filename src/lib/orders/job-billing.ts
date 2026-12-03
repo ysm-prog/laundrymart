@@ -178,7 +178,7 @@ export async function loadRateCard(supabase: Client, customerId: string): Promis
 export async function loadJobItems(supabase: Client, orderId: string): Promise<OrderItemInput[]> {
   const { data } = await supabase
     .from("laundry_order_items")
-    .select("item_id, item_type, custom_description, quantity_type, exact_quantity, bag_count, estimated_quantity, notes")
+    .select("item_id, item_type, custom_description, quantity_type, exact_quantity, bag_count, estimated_quantity, notes, ownership")
     .eq("order_id", orderId)
     .order("created_at")
     .returns<OrderItemInput[]>();
