@@ -9,24 +9,18 @@ where that is genuinely what it is. The multi-tenancy architecture stays: one op
 fact about today's data, not a reason to drop `tenant_id`, RLS, or §23's rule that a read feeding a
 write names its tenant.
 
-## NEXT SESSION: finish rate cards + multi-job to the client's full spec (owner approved 2026-12-03)
-**Read `docs/REQUIREMENTS-RATE-CARDS-AND-MULTI-JOB.md` first** — decisions (§1) and build plan (§2).
-- Owner said: "go with your recommendations and build it in next session".
-- `0068` is NOT applied live → amend it in place (code RC0001, active/inactive, default
-  "Standard" card, rental price, card lot price, migrate the 2 customers' own prices).
-- Decisions 7–10 in that doc were Claude's choices, not the owner's — tell them when shipping.
-- Ask before applying 0068 live and before merging to Dev/Prod.
-
-## Latest: rate cards + "Create and take another" (2026-12-03)
-- `0068`: `rate_cards`, `rate_card_prices`, `customers.rate_card_id`. **Not applied live yet** —
-  apply before merging to Prod (pages, pricer and pickers read it at request time).
-- Pricing order: contract lines → customer's own → rate card → usual → item selling price.
-  Card prices are NOT in `laundry_prices` (would leak into the usual list).
-- Screens: Billing › Rate cards (`pricing.read`/`.write`); picker on customer Billing & pricing.
-  The 0017 agreement field is now labelled "Contract rates".
-- Job form: "Create and take another" (new jobs only, not take-ins) → `/orders/new` with same
-  customer, received date, received-via. `takeAnotherHref` in `orders/carry.ts`.
-- 1823 tests, 859 pgTAP across 48 files, verify green. Branch `claude/admiring-allen-l29wds`.
+## Latest: rate cards to the client's spec + Create Job & Add Another (2026-12-03)
+- `docs/REQUIREMENTS-RATE-CARDS-AND-MULTI-JOB.md` is the spec, decisions and plan. Decisions 7–10
+  were Claude's (owner: "go with your recommendations").
+- `0068` **applied live** (`20261203060843`): RC00001 ZZ TEST Demo Laundry rates, RC00002 128 Hair
+  rates; customers' own prices retired. **128 Hair T40 = $200.00 unit / $0.44 bag** — looks
+  swapped, carried as stored; owner to correct on the card.
+- Pricing: contract lines → customer's card → Standard (usual list) → item selling price.
+  Rental rows use card rental price; lot bookings use card lot price (trigger).
+- Screens: Billing › Rate cards (list/search/filter/paging, Standard pinned), card page
+  (duplicate, deactivate, shared-card confirm), `/rate-cards/import` (CSV dry run).
+- Job form: "Create Job & Add Another" (`then=another`, `made=`, `fresh=1`).
+- 1836 tests, 866 pgTAP across 48 files, verify green.
 
 ## Previously: Dependabot #146 + safe half of #147 (2026-11-28)
 - Runtime: supabase-js 2.119.2, lucide-react 1.82.0, resend 6.41.0. Dev: Playwright 1.65.1, Tailwind

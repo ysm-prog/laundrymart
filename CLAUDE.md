@@ -654,17 +654,25 @@ key remains the way to reset or re-assert them through the Auth API, but nothing
   asked, where `due_date` is a generated column (delivery date, or collection date for a
   pickup job). A job's laundry list is replaced through `save_laundry_order_items()`, one
   transaction, because a delete-then-insert over PostgREST has a window with no items in it.
-- **A customer may be put on a rate card** (0068, the owner's request of 2026-12-03). A rate card
-  is a named price list by item code (`rate_cards` + `rate_card_prices`), assigned with
-  `customers.rate_card_id` on the customer's Billing & pricing card. The order a job is priced in
-  is **contract lines → the customer's own price → their rate card → the usual price → the item's
-  own selling price**; the customer's own price stays above the card so no override already typed
-  moves. Its prices are a table of their own and **not rows in `laundry_prices`**, because every
-  reader of that table treats "no customer" as the usual list and a card's rows would have joined
-  it. Read through `can_read_pricing()`, written by the Owner and the Office manager; a price or a
-  customer can only point at a card of its own laundry (composite keys), and deleting a card puts
-  its customers back on the usual prices (`on delete set null (rate_card_id)`). A card's price is a
-  price-list price (`pricing_model` `per_item`/`per_bag`), so automatic approval treats it as one.
+- **A customer is priced from a rate card** (0068, the client's specification of 2026-12-03,
+  `docs/REQUIREMENTS-RATE-CARDS-AND-MULTI-JOB.md`). A rate card is a named price list by item code
+  (`rate_cards` + `rate_card_prices`) with a code (`RC00001`, from `number_sequences`), a
+  description, an active switch, an optional **lot price** (ex GST) and an optional **rental price**
+  per code, assigned with `customers.rate_card_id` ("Assigned rate card" on the customer's Billing
+  & pricing card). A job is priced from **contract lines → the customer's rate card → Standard → the
+  item's own selling price**. **Standard is the usual list** (`laundry_prices`, no customer), shown
+  as a pinned default card, not a row of its own; a customer with no card is on Standard and is
+  listed as such. **Customers' own prices are retired**: 0068 moved the two live customers' three
+  own prices onto a card each and the price screens no longer write one. A blank code on a card
+  charges Standard; a row marked rental takes the card's rental price where one is set. A card's
+  lot price is what `sync_lot_booking_price` books a lot at, else the laundry's setting (0067).
+  **A deactivated card cannot be newly assigned** (`guard_customer_price_card`, 23514) and keeps
+  pricing the customers already on it; deactivating replaces deleting on screen. Its prices are a
+  table of their own and **not rows in `laundry_prices`**, because every reader of that table
+  treats "no customer" as the usual list. Read through `can_read_pricing()`, written by the Owner
+  and the Office manager; a price or a customer can only point at a card of its own laundry
+  (composite keys). Every price change, assignment, duplication, (de)activation and import is
+  audited with the previous and new price. A charge already frozen at approval does not move.
   The 0017 agreement field the screens called "Rate card" is now **Contract rates**.
 - **A job may be booked by the lot instead of item by item** (0066, the client's request of
   2026-11-27). The job form's **Laundry by Lot** switch (off by default, on both creation routes —
@@ -837,7 +845,7 @@ Download / Send per customer and a bulk send) ·
 `/items[/:id]` · `/drivers` · `/vehicles` · `/routes/templates[/:id]` ·
 `/routes/daily[/:id|/:id/sheet]` · `/routes/planner` · `/jobs[/:id]` ·
 `/operations/{pickups,deliveries,exceptions}` · `/run` · `/warehouse[/:id]` · `/inventory` ·
-`/invoices[/:id|/prices|/charge-accounts|/rate-cards[/:id]]` · `/reports` · `/search` · `/help` ·
+`/invoices[/:id|/prices|/charge-accounts|/rate-cards[/:id|/import]]` · `/reports` · `/search` · `/help` ·
 `/notifications` ·
 `/admin` (redirects) `[/depots|/users|/holidays|/audit|/notifications|/data|/invoicing|/operations]` ·
 `/platform[/admins|/settings|/release]` (platform admin only)
@@ -1597,16 +1605,20 @@ produce on demand.
   - Adds no table, column or function; changes no row. Eight self-assertions.
     `board_and_people_write.test.sql` (18), which fails 12 on a database without 0064.
     **Applied 2026-11-19** (§11).
-- `0068_rate_cards` — **a named price list, assigned to as many customers as it fits.**
-  `rate_cards` (name unique per laundry ignoring case and spaces, `unique (id, tenant_id)` as the
-  target of two composite keys), `rate_card_prices` (one per card per item, GST-inclusive like
-  `laundry_prices`, cascade with its card), `customers.rate_card_id` (composite FK,
-  `on delete set null (rate_card_id)` so the tenant id survives), and
-  `guard_rate_card_price_item()` (DEFINER, off the RPC surface) refusing another laundry's item.
-  Four explicit policies per table: SELECT `can_read_pricing()`, writes `super_admin`/
-  `operations_manager`; grants restated from nothing (0029's TRUNCATE). Adds no capability;
-  changes no row. Self-asserting, including exactly one FK from `customers` to `rate_cards`.
-  `rate_cards.test.sql` (19). **Not applied to the hosted project yet** (§11).
+- `0068_rate_cards` — **named price lists, assigned to as many customers as they fit.**
+  `rate_cards` (`code` from `assign_rate_card_code()` / `number_sequences` kind `rate_card`,
+  name unique per laundry ignoring case and spaces, `description`, `is_active`,
+  `lot_price_ex_gst`, `unique (id, tenant_id)` as the target of two composite keys),
+  `rate_card_prices` (one per card per item, GST-inclusive, `bag_price`, `rental_price`, cascade
+  with its card), `customers.rate_card_id` (composite FK, `on delete set null (rate_card_id)`),
+  `guard_rate_card_price_item()` and `guard_customer_price_card()` — named `price_card` because
+  0017 owns `guard_customer_rate_card()`/`guard_customers_rate_card`, and reusing either name
+  replaced the contract guard (`job_billing.test.sql` caught it). `sync_lot_booking_price`
+  rebuilt from 0067's body to read the card's lot price first. **Changes rows**: each customer
+  with own `laundry_prices` gets "<name> rates" (Standard copied, theirs laid over it, asserted to
+  the cent) and is put on it, then their own rows are deleted. Four explicit policies per table;
+  grants restated from nothing. Self-asserting, including that 0017's guard survives.
+  `rate_cards.test.sql` (26). **Applied 2026-12-03** (§11).
 - `0067_lot_price_setting` — **the lot price is the laundry's to set.** `tenant_lot_prices` (one
   row per laundry: `unit_price_ex_gst`, `0 < price <= 100000`; RLS on, SELECT on
   `can_read_pricing()`, INSERT/UPDATE on `has_role(super_admin, operations_manager)` — the
@@ -1925,7 +1937,7 @@ Proofs in `supabase/tests/`: `rls_isolation`, `rls_coverage`, `driver_scope`,
 `invoice_money_guards`, `invoice_issue_guard`, `billing_flow_guards`, `flow_runs_itself`,
 `operations_settings`, `billing_write_policies`, `hot_foreign_key_indexes`, `reopen_job_charges`,
 `invoice_sms`, `invoice_history_import`, `board_and_people_write`, `simplified_workflow`,
-`laundry_by_lot`, `lot_price_setting`, `rate_cards` (**859 assertions** across 48 files).
+`laundry_by_lot`, `lot_price_setting`, `rate_cards` (**866 assertions** across 48 files).
 
 **Count assertions, not lines starting with `ok`.** pgTAP's function is literally named `ok`, so
 psql prints a centred `ok` **column header** above each result — and `grep -c '^\s*ok '` counts
@@ -2643,6 +2655,21 @@ reports six false gaps.
   `set_records_archived`, `sync_invoice_line_account`, `tenant_members`). That is the 0042 trap
   leaving its usual trace: text typed into `apply_migration` reformatted a little against the file.
   Worth knowing before anybody reads a raw `md5(prosrc)` mismatch as drift.
+
+**`0068_rate_cards` was applied on 2026-12-03** (`20261203060843`) through the connector, first
+attempt; its self-assertions passed. Pre-flight: both tables absent, the live
+`sync_lot_booking_price` and 0017 `guard_customer_rate_card` bodies (comments and whitespace
+stripped) hashed `e7c344b7…` and `d2ecd167…`, the same as a local database built to 0067, and 3
+own prices on 2 customers, all naming an item. Afterwards: **RC00001 "ZZ TEST Demo Laundry rates"**
+(T40 $0.50) and **RC00002 "128 Hair rates"** (T40 **$200.00** unit / $0.44 bag, TFSC $2.20), 117
+prices each, each customer on its card, **0** customer `laundry_prices` left, 117 usual rows
+unchanged, the contract guard hash unchanged, 8 policies, the trigger functions off the RPC
+surface. Proved as real logins in a block that ended by raising: `board1@` read **0** cards, the
+shared Manager read 2 and created one (**1 row**, code RC00003). Nothing survived. Advisors
+unchanged (32 definer helpers + leaked-password); 0 `anon` grants; 0 tables without RLS; 593
+customers, 18,686 invoices, 82 lot prices unchanged. **128 Hair's T40 unit price of $200.00 was
+carried across as stored** — beside a $0.44 bag price and a $0.44 usual price it looks like the
+two were typed into each other's box; it is the owner's to correct on the card.
 
 **`0067_lot_price_setting` was applied on 2026-11-27** (`20261127035137`) through the connector,
 first attempt; its self-assertions passed. Pre-flight: the table absent, and the live
@@ -4003,35 +4030,41 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
-### 2026-12-03 · Rate cards, and "Create and take another" on the job form
-The owner's two requests. **One migration, `0068`, written and NOT yet applied to the hosted
-project** — apply it before this code reaches `Prod`, because the customer page, the pricer and
-the pickers read `customers.rate_card_id` and the two new tables at request time.
-- **Rate cards** (§4, §7): Billing › Rate cards lists them (codes priced, customers on each) and
-  makes one; a card's page prices it by item code with the same table as the usual list (blank =
-  the usual price, shown under each code), lists its customers, renames it and deletes it behind
-  `ConfirmSubmit`. A customer is put on one from the **Rate card** picker on their Billing &
-  pricing card (`billing.write`); their own price page shows the card's price under each blank
-  field. `pricing.read`/`pricing.write` gate the screens, pinned against `can_read_pricing()` and
-  0068's writer list by `rate-cards.test.ts`.
-- **One resolution, three readers**: `itemPriceListFor` (the pricer) and `buildItemPriceRows`
-  (the price screens and, through `attachListPrices`, the charge and invoice-line pickers) both
-  take the card's rows, loaded by `loadCustomerRateCard`, so "Price this job", a hand-picked item
-  and the running quote on the job form cannot price one code two ways.
-- **The contract tier is called "Contract rates"** on the customer card, the charges card, the
-  billing queue and the charge-source label ("From the contract"), so "rate card" means one thing.
-- **Create and take another** on a new job (not an edit, not a take-in from a collection): saves,
-  then reopens the form for the same customer, received date and received-via (and a driver
-  pickup's day and driver). `takeAnotherHref` in `orders/carry.ts`; `SubmitButton` gained
-  `name`/`value`.
-- Checks: 1823 unit tests across 117 files (`rate-cards.test.ts` 19, four of which fail with the
-  card tier removed; `take-another.test.ts` 5); all 68 migrations on a fresh Postgres 16, **859
-  pgTAP assertions across 48 files**, 0 failing, the seed on top; `verify` green. The new button
-  measured in a browser at 320/390/1440 in both themes: 44px, posts `then=another`, 0 console
-  errors. The job form's document overflow at 320 (78px) and 390 (8px) is identical with the
-  button removed, so it predates this; it is the quantity row, and is not fixed here.
-- **Not verified behind the auth gate.** Before trusting it: apply 0068, make a rate card, price
-  one code, put a customer on it, take a job in for that code and press Price this job.
+### 2026-12-03 · Rate cards to the client's specification, and Create Job & Add Another
+The client's requirements note, reviewed first (`docs/REQUIREMENTS-RATE-CARDS-AND-MULTI-JOB.md`
+— decisions §1, plan §2) and then built. **One migration, `0068`, applied live before the merge**
+(§11). Decisions 7–10 in that document were taken by this session on the owner's instruction to
+go with the recommendations, not by the owner.
+- **Rate cards** (§4, §7): Billing › Rate cards lists them with the Standard card pinned (and a
+  link to the customers on it), search by card or customer name, an Active/Inactive filter,
+  customer counts, codes priced, created and last changed, and paging. A card's page prices it
+  by item code with a rental column, shows Standard under each blank code, lists its customers,
+  edits name/description/lot price, **duplicates** it (prices and lot price copied) and
+  **deactivates** or reactivates it behind `ConfirmSubmit`. Saving prices on a card two or more
+  customers share asks first (`sharedCardWarning`). New items appear on every card unpriced and
+  charge Standard until priced.
+- **Import from a spreadsheet** (`/invoices/rate-cards/import`): item codes down, one column per
+  card, "(rental)" columns, a LOT row; the browser shows a dry run with the same rule the server
+  re-applies (`planRateCardImport`); blank changes nothing, unknown codes are listed and skipped,
+  any error blocks the import. CSV only.
+- **The customer's own price is gone**: `/customers/:id/prices` redirects to their card (or the
+  Standard list), and the price action refuses a customer. The customer list gains a Rate card
+  column and a "Standard (no card assigned)" filter for pricing roles.
+- **Pricing** reads the card everywhere through one resolution (`itemPriceListFor`,
+  `buildItemPriceRows`, `attachListPrices`, `priceItemsForCustomer`); a rental row takes the card's
+  rental price; a lot booking takes the card's lot price (the trigger).
+- **Create Job & Add Another**: a second button on a new job (not an edit, not a take-in) saves and
+  reopens an empty form for the same customer, received date and received-via, keeping the Laundry
+  by Lot switch, with a running "N jobs created for this customer" summary linking each job. The
+  form shows which rate card will price the job.
+- **Audit**: every price change records the code, previous and new price; assignments record the
+  old and new card; duplication, (de)activation and import are audited.
+- Checks: 1836 unit tests across 117 files; all 68 migrations on a fresh Postgres 16, **866 pgTAP
+  assertions across 48 files**, 0 failing, the seed on top; `verify` green. The card table and
+  the import dry run driven in a browser at 390/1440 in both themes: 0 console errors, 0 overflow.
+- **Not verified behind the auth gate.** Before trusting it: open 128 Hair's card and correct T40
+  ($200.00 looks like a swapped box), make a card, put a customer on it, take a job in and check
+  the form names the card and Price this job uses it; then press Create Job & Add Another twice.
 
 ### 2026-11-28 · Dependabot's #146 and the safe half of #147
 **No migration; no schema, RLS, capability or source change**: `git diff` over `src/` and
