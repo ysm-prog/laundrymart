@@ -9,6 +9,14 @@ where that is genuinely what it is. The multi-tenancy architecture stays: one op
 fact about today's data, not a reason to drop `tenant_id`, RLS, or §23's rule that a read feeding a
 write names its tenant.
 
+## NEXT SESSION: finish rate cards + multi-job to the client's full spec (owner approved 2026-12-03)
+**Read `docs/REQUIREMENTS-RATE-CARDS-AND-MULTI-JOB.md` first** — decisions (§1) and build plan (§2).
+- Owner said: "go with your recommendations and build it in next session".
+- `0068` is NOT applied live → amend it in place (code RC0001, active/inactive, default
+  "Standard" card, rental price, card lot price, migrate the 2 customers' own prices).
+- Decisions 7–10 in that doc were Claude's choices, not the owner's — tell them when shipping.
+- Ask before applying 0068 live and before merging to Dev/Prod.
+
 ## Latest: rate cards + "Create and take another" (2026-12-03)
 - `0068`: `rate_cards`, `rate_card_prices`, `customers.rate_card_id`. **Not applied live yet** —
   apply before merging to Prod (pages, pricer and pickers read it at request time).
