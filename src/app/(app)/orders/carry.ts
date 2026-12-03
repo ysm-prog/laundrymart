@@ -212,3 +212,28 @@ export function carriedItems(value: string | null | undefined): OrderItemInput[]
   });
   return items.length ? items : undefined;
 }
+
+/**
+ * "Create and take another" (2026-12-03): the field the second save button
+ * posts, and where the counter lands after it.
+ *
+ * The next job is for the **same customer, received the same day, the same
+ * way** — that is the case it exists for, a customer handing over several lots
+ * at once, or a backdated day being keyed in job after job. Nothing else is
+ * carried: the laundry rows start from the customer's last job as they always
+ * do, and a collection (`?pickup=`) is never carried, because one collection is
+ * taken in as one job and a second take-in would be refused.
+ */
+export const TAKE_ANOTHER_FIELD = "then";
+export const TAKE_ANOTHER_VALUE = "another";
+
+export function takeAnotherHref(answers: Pick<CarriedAnswers, "customer" | "received" | "via" | "picked" | "collector">): string {
+  return carryAnswers("/orders/new", {
+    customer: answers.customer,
+    received: answers.received,
+    via: answers.via,
+    picked: answers.picked,
+    collector: answers.collector,
+  });
+}
+

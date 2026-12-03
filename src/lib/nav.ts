@@ -258,6 +258,13 @@ export const NAVIGATION: NavItem[] = [
         blurb: "What each kind of laundry costs, before a customer's own price.",
       },
       {
+        // Named price lists (0068) put customers on. `pricing.read`, the role
+        // list `can_read_pricing()` reads — a role that could open the tab and
+        // read zero rows would see a laundry with no rate cards.
+        label: "Rate cards", href: "/invoices/rate-cards", capability: "pricing.read",
+        blurb: "Named price lists, such as salon or hotel rates, that customers are put on.",
+      },
+      {
         // Sits with the register rather than under Settings: which invoices
         // reach the books is a billing decision, and it is gated on the same
         // capability as the invoices it sends.

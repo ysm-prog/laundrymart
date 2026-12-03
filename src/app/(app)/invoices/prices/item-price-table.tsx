@@ -8,6 +8,7 @@ import { itemLabel, itemMatches } from "@/lib/domain/items";
 import { priceRowHint, type ItemPriceRow, type PricedItem } from "@/lib/domain/laundry-prices";
 import { bagField, PRESENT_FIELD, taxableField, unitField } from "./price-form";
 import { saveLaundryPrices } from "./actions";
+import { saveRateCardPrices } from "../rate-cards/actions";
 
 /**
  * The laundry price list, as one form of item codes.
@@ -38,6 +39,7 @@ export function ItemPriceTable<T extends PricedItem>({
   description,
   rows,
   customerId,
+  rateCardId,
   returnTo,
   writable,
   submitLabel = "Save prices",
@@ -46,6 +48,12 @@ export function ItemPriceTable<T extends PricedItem>({
   description: string;
   rows: readonly ItemPriceRow<T>[];
   customerId?: string;
+  /**
+   * Set on a rate card's own screen (0068): the same rows post to the card's
+   * action instead. One table for all three lists, because they are the same
+   * shape and a second copy would drift.
+   */
+  rateCardId?: string;
   returnTo?: string;
   writable: boolean;
   submitLabel?: string;
@@ -103,8 +111,9 @@ export function ItemPriceTable<T extends PricedItem>({
 
   return (
     <Card title={title} description={description}>
-      <form action={saveLaundryPrices} className="space-y-4">
+      <form action={rateCardId ? saveRateCardPrices : saveLaundryPrices} className="space-y-4">
         {customerId ? <input type="hidden" name="customer_id" value={customerId} /> : null}
+        {rateCardId ? <input type="hidden" name="rate_card_id" value={rateCardId} /> : null}
         {returnTo ? <input type="hidden" name="return_to" value={returnTo} /> : null}
 
         <div className="flex flex-wrap items-center gap-3">
@@ -175,7 +184,9 @@ export function ItemPriceTable<T extends PricedItem>({
                       box reads as a value that is already set. */}
                   <input id={unitId} name={unitName} type="number" step="0.01" min={0}
                          inputMode="decimal" readOnly={!writable}
-                         placeholder={fallback ? "Usual price" : "No price"}
+                         placeholder={fallback
+                           ? (row.fallbackFrom === "rate_card" ? "Rate card price" : "Usual price")
+                           : "No price"}
                          defaultValue={price ? price.unitPrice : ""}
                          className={CONTROL} />
                 </div>

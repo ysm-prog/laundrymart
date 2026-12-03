@@ -51,8 +51,23 @@ export type LaundryPrice = {
   /** Per bag for a bulk lot, or null when the laundry sets no bag rate. */
   bagPrice: number | null;
   taxable: boolean;
-  /** Which row answered: this customer's own price, or the tenant default. */
-  source: "customer" | "default";
+  /**
+   * Which row answered: this customer's own price, their rate card's (0068), or
+   * the tenant default.
+   */
+  source: "customer" | "rate_card" | "default";
+};
+
+/**
+ * A row of `rate_card_prices` (0068): one price per item code on a named rate
+ * card. Kept in its own table rather than in `laundry_prices`, because every
+ * reader of that table treats "no customer" as the usual list.
+ */
+export type RateCardPriceRow = {
+  item_id: string;
+  unit_price: number | string | null;
+  bag_price: number | string | null;
+  taxable: boolean;
 };
 
 export type BillableJobItem = {
@@ -99,13 +114,13 @@ export function priceListFor(
       row.customer_id === null && row.item_type === itemType && !row.item_id);
     const row = own ?? fallback;
     if (!row) continue;
-    prices.set(itemType, toPrice(row, Boolean(own)));
+    prices.set(itemType, toPrice(row, own ? "customer" : "default"));
   }
 
   return prices;
 }
 
-function toPrice(row: LaundryPriceRow, isOwn: boolean): LaundryPrice {
+function toPrice(row: LaundryPriceRow, source: LaundryPrice["source"]): LaundryPrice {
   const bagPrice = row.bag_price === null || row.bag_price === undefined
     ? null
     : toNumber(row.bag_price);
@@ -113,7 +128,7 @@ function toPrice(row: LaundryPriceRow, isOwn: boolean): LaundryPrice {
     unitPrice: toNumber(row.unit_price),
     bagPrice: bagPrice !== null && bagPrice > 0 ? bagPrice : null,
     taxable: row.taxable !== false,
-    source: isOwn ? "customer" : "default",
+    source,
   };
 }
 
@@ -123,25 +138,35 @@ function toPrice(row: LaundryPriceRow, isOwn: boolean): LaundryPrice {
  * Separate from `priceListFor` rather than folded into it, because they answer
  * two different questions and the callers want different ones: the price screens
  * show a row per kind of laundry, and the pricer wants the most specific price
- * for the item actually in the bag. Sharing the resolution *rule* — the
- * customer's own row wins, the tenant default answers where they have none, and
- * there is no third fallback — is what matters, and it is the same three lines.
+ * for the item actually in the bag.
+ *
+ * Three tiers since 0068, most specific first: **the customer's own price**,
+ * then **the rate card they are on**, then **the tenant default**. Nothing
+ * beyond that — an item none of the three prices comes back absent, and the
+ * pricer moves on to the item's own selling price or reports it unpriced.
+ *
+ * The customer's own price stays above the card on purpose: it is a decision
+ * somebody took about this one customer, and every override typed before rate
+ * cards existed must keep winning the day a card is assigned.
  */
 export function itemPriceListFor(
   customerId: string,
   rows: readonly LaundryPriceRow[],
+  cardRows: readonly RateCardPriceRow[] = [],
 ): Map<string, LaundryPrice> {
   const prices = new Map<string, LaundryPrice>();
-  const itemIds = [...new Set(
-    rows.map((row) => row.item_id).filter((id): id is string => Boolean(id)),
-  )];
+  const itemIds = [...new Set([
+    ...rows.map((row) => row.item_id).filter((id): id is string => Boolean(id)),
+    ...cardRows.map((row) => row.item_id),
+  ])];
 
   for (const itemId of itemIds) {
     const own = rows.find((row) => row.customer_id === customerId && row.item_id === itemId);
+    if (own) { prices.set(itemId, toPrice(own, "customer")); continue; }
+    const card = cardRows.find((row) => row.item_id === itemId);
+    if (card) { prices.set(itemId, toPrice({ ...card, customer_id: null, item_type: "" }, "rate_card")); continue; }
     const fallback = rows.find((row) => row.customer_id === null && row.item_id === itemId);
-    const row = own ?? fallback;
-    if (!row) continue;
-    prices.set(itemId, toPrice(row, Boolean(own)));
+    if (fallback) prices.set(itemId, toPrice(fallback, "default"));
   }
 
   return prices;

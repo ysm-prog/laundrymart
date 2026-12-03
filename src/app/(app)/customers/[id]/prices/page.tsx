@@ -5,6 +5,7 @@ import { can } from "@/lib/roles";
 import { Notice, PageContainer, PageHeader } from "@/components/ui";
 import type { LaundryPriceRow } from "@/lib/domain/laundry-billing";
 import { buildItemPriceRows } from "@/lib/domain/laundry-prices";
+import { loadCustomerRateCard } from "@/lib/items/rate-cards";
 import { ItemPriceTable } from "../../../invoices/prices/item-price-table";
 import {
   PRICE_LIST_ITEM_COLUMNS, type PriceListItem,
@@ -41,7 +42,7 @@ export default async function CustomerPricesPage({
 
   // One read for both lists: the customer's rows and the usual prices arrive
   // together, exactly as the pricer reads them.
-  const [{ data: items }, { data: prices }] = await Promise.all([
+  const [{ data: items }, { data: prices }, rateCard] = await Promise.all([
     supabase
       .from("items")
       .select(PRICE_LIST_ITEM_COLUMNS)
@@ -57,13 +58,19 @@ export default async function CustomerPricesPage({
       .eq("tenant_id", session.tenantId)
       .or(`customer_id.eq.${id},customer_id.is.null`)
       .returns<LaundryPriceRow[]>(),
+    // Their rate card (0068), so the price under a blank field is the one a
+    // blank field would actually charge.
+    loadCustomerRateCard(supabase, session.tenantId, id),
   ]);
 
   // The customer's own rows fill the fields; the tenant's fill the line beneath
   // each one — so a price inherited from the usual list renders as a blank field
   // with that price under it, and the screen never shows an override that was
   // not actually set.
-  const rows = buildItemPriceRows(items ?? [], prices ?? [], id);
+  const rows = buildItemPriceRows(items ?? [], prices ?? [], id, rateCard.rows);
+  const fallbackWords = rateCard.card
+    ? `the price on their rate card, ${rateCard.card.name}, or your usual price where it has none`
+    : "your usual price";
 
   return (
     <PageContainer width="form">
@@ -75,13 +82,15 @@ export default async function CustomerPricesPage({
         />
 
         <Notice tone="info">
-          Leave a price blank to charge this customer your usual price. Anything you enter here is
+          Leave a price blank to charge this customer {fallbackWords}. Anything you enter here is
           what their jobs are priced at from now on — GST included.
         </Notice>
 
         <ItemPriceTable
           title={`Prices for ${customer.business_name}`}
-          description="Blank means the usual price, shown under each item code."
+          description={rateCard.card
+            ? "Blank means their rate card's price (or your usual one), shown under each item code."
+            : "Blank means the usual price, shown under each item code."}
           rows={rows}
           customerId={id}
           returnTo={`/customers/${id}/prices`}

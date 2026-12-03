@@ -27,7 +27,7 @@
  */
 
 import { ITEM_TYPES, type ItemType } from "./laundry-orders";
-import type { LaundryPrice, LaundryPriceRow } from "./laundry-billing";
+import type { LaundryPrice, LaundryPriceRow, RateCardPriceRow } from "./laundry-billing";
 import { GST_RATE_FALLBACK, lineRateFromItem, sellPriceLabel } from "./items";
 import { taxableFromTaxCode } from "./accounts";
 import { money } from "@/lib/format";
@@ -54,6 +54,12 @@ export type ItemPriceRow<T extends PricedItem = PricedItem> = {
    * reads as "charge them the usual price" rather than as an omission.
    */
   fallback: PriceValue | null;
+  /**
+   * Which list the fallback came from (0068): the customer's rate card, or the
+   * usual prices. Absent reads as the usual prices, which is what every row
+   * built before rate cards meant.
+   */
+  fallbackFrom?: "rate_card" | "usual";
 };
 
 export type PriceValue = {
@@ -104,6 +110,13 @@ export function buildItemPriceRows<T extends PricedItem>(
   items: readonly T[],
   rows: readonly LaundryPriceRow[],
   customerId: string | null,
+  /**
+   * The prices on the rate card this customer is on (0068), if any. They sit
+   * between the customer's own row and the usual list, so for a customer on a
+   * card the fallback shown under each field is the card's price where it has
+   * one — that is the number a blank field would actually charge.
+   */
+  cardRows: readonly RateCardPriceRow[] = [],
 ): Array<ItemPriceRow<T>> {
   const own = new Map<string, LaundryPrice>();
   const defaults = new Map<string, LaundryPrice>();
@@ -118,13 +131,51 @@ export function buildItemPriceRows<T extends PricedItem>(
     // beats letting the plan's row order decide.
     if (target && !target.has(row.item_id)) target.set(row.item_id, toPrice(row));
   }
+  const card = cardPriceMap(cardRows);
 
   const scope = customerId === null ? defaults : own;
+  return items.map((item) => {
+    const fromCard = customerId === null ? undefined : card.get(item.id);
+    return {
+      item,
+      price: toValue(scope.get(item.id)),
+      fallback: customerId === null ? null : toValue(fromCard ?? defaults.get(item.id)),
+      fallbackFrom: fromCard ? "rate_card" : "usual",
+    };
+  });
+}
+
+/**
+ * The rows of a rate card's own price screen: the card's price in the field,
+ * and the usual price beneath it — so a blank field reads as "this card
+ * charges the usual price for that code", which is exactly what the pricer does.
+ */
+export function buildRateCardPriceRows<T extends PricedItem>(
+  items: readonly T[],
+  cardRows: readonly RateCardPriceRow[],
+  usualRows: readonly LaundryPriceRow[],
+): Array<ItemPriceRow<T>> {
+  const card = cardPriceMap(cardRows);
+  const usual = new Map<string, LaundryPrice>();
+  for (const row of usualRows) {
+    if (row.item_id && row.customer_id === null && !usual.has(row.item_id)) {
+      usual.set(row.item_id, toPrice(row));
+    }
+  }
   return items.map((item) => ({
     item,
-    price: toValue(scope.get(item.id)),
-    fallback: customerId === null ? null : toValue(defaults.get(item.id)),
+    price: toValue(card.get(item.id)),
+    fallback: toValue(usual.get(item.id)),
+    fallbackFrom: "usual",
   }));
+}
+
+function cardPriceMap(cardRows: readonly RateCardPriceRow[]): Map<string, LaundryPrice> {
+  const map = new Map<string, LaundryPrice>();
+  for (const row of cardRows) {
+    if (!map.has(row.item_id)) map.set(row.item_id, toPrice({ ...row, customer_id: null, item_type: "" }));
+  }
+  return map;
 }
 
 /**
@@ -237,7 +288,8 @@ export function liveItemRate(
  */
 export function priceRowHint(row: ItemPriceRow): string | null {
   if (row.fallback) {
-    return `Usual price ${money(row.fallback.unitPrice)}`
+    const from = row.fallbackFrom === "rate_card" ? "Rate card price" : "Usual price";
+    return `${from} ${money(row.fallback.unitPrice)}`
       + (row.fallback.bagPrice ? ` \u00b7 ${money(row.fallback.bagPrice)} a bag` : "");
   }
   if (row.price) {

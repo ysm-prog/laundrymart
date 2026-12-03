@@ -156,7 +156,7 @@ export function BillingQueue({
                         <span className="text-muted-foreground">{counted(row.chargeCount, "line")}</span>
                       ) : !row.needsPrice ? (
                         <Badge tone="warning">
-                          {row.hasRateCard ? "Not priced" : "No rate card"}
+                          {row.hasRateCard ? "Not priced" : "No contract rates"}
                         </Badge>
                       ) : null}
                       {row.needsPrice ? <Badge tone="warning">Needs a price</Badge> : null}

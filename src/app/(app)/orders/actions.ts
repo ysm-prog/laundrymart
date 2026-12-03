@@ -12,7 +12,9 @@ import {
 } from "@/lib/actions";
 import { parseOrderItems } from "./order-items";
 import { bookingColumns, readBookingForm, type BookingAnswer } from "@/lib/domain/lot-booking";
-import { answersFromForm, carryAnswers, withoutParam } from "./carry";
+import {
+  answersFromForm, carryAnswers, takeAnotherHref, TAKE_ANOTHER_FIELD, TAKE_ANOTHER_VALUE, withoutParam,
+} from "./carry";
 import {
   DELIVERY_WINDOWS, ORDER_PRIORITIES, ORDER_STATUS_LABELS, RECEIVED_VIA,
   STAGE_CONTROLS, capabilitiesForMove, checkTransition, isOrderStatus,
@@ -446,6 +448,15 @@ export async function createOrder(formData: FormData): Promise<void> {
   // No handover is recorded — see `recordHandover`. A role that may take laundry
   // in but not move it on is left at New rather than refused; every role that
   // holds `orders.write` today also holds `orders.status`.
+  // "Create and take another" (2026-12-03): back to an empty form for the same
+  // customer, received the same day the same way, instead of to the job just
+  // made. The job is saved either way; only where the counter lands differs.
+  const another = formData.get(TAKE_ANOTHER_FIELD) === TAKE_ANOTHER_VALUE;
+  const landing = another
+    ? takeAnotherHref(answersFromForm(formData))
+    : `/orders/${order.id}`;
+  const nextNote = another ? " Taking the next job for the same customer." : "";
+
   if (can(session.role, "orders.status")
       && await laundryWorkflow(supabase, session.tenantId) === "simplified") {
     const finished = await completeLaundryOrder(supabase, session, {
@@ -471,17 +482,17 @@ export async function createOrder(formData: FormData): Promise<void> {
     // A take-in still says it came from the collection: that link is what stops
     // the same collection being taken in twice, and nothing else on screen says it.
     const from = parsed.data.source_pickup_id ? " from the collection" : "";
-    return done(`/orders/${order.id}`,
-      `Job ${order.order_number} created${from} and completed — it is ready to invoice.${priced}`,
+    return done(landing,
+      `Job ${order.order_number} created${from} and completed — it is ready to invoice.${priced}${nextNote}`,
       { href: `/orders/${order.id}/docket`, label: "Print the docket" });
   }
 
-  return done(`/orders/${order.id}`, parsed.data.source_pickup_id
+  return done(landing, (parsed.data.source_pickup_id
     // Says the link landed, which is the one thing the counter cannot see on the
     // job they are about to be shown and the thing that stops it being taken in
     // a second time.
     ? `Job ${order.order_number} created from the collection.`
-    : `Job ${order.order_number} created.`,
+    : `Job ${order.order_number} created.`) + nextNote,
     // The docket goes in the bag (brief 3.4): its barcode is what the Laundry
     // board scans to mark the job ready.
     { href: `/orders/${order.id}/docket`, label: "Print the docket" });

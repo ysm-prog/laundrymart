@@ -154,12 +154,16 @@ const GLOSSARY: Array<{ term: string; also?: string; meaning: string }> = [
     meaning: "How much of each item type you have and where it is — at a site, on a truck, at a customer, or somewhere in the plant.",
   },
   {
-    term: "Rate card", also: "agreement version",
-    meaning: "The prices you have agreed with one customer. It is a version of their contract, so changing a price means a new version — and every job already approved keeps the price it was approved at.",
+    term: "Rate card", also: "price band, tier",
+    meaning: "A named price list \u2014 such as salon rates or hotel rates \u2014 priced by item code under Billing \u203a Rate cards, and put on as many customers as it fits from their Billing & pricing card. A customer's own price still beats it, and a code the card leaves blank charges your usual price. Change a card's price and every customer on it is charged the new one from then on; a job already approved keeps the price it was approved at.",
+  },
+  {
+    term: "Contract rates", also: "agreement version",
+    meaning: "Prices agreed in one customer's contract. They beat every price list. Most customers have none.",
   },
   {
     term: "Laundry price", also: "price list, rate",
-    meaning: "What you charge for each item code when a customer has no rate card \u2014 per piece, and optionally per bag for bulk lots. Billing \u203a Laundry prices holds your usual prices; a customer who has agreed something different has their own list on their page. A rate card beats both. Change a price and it is used by every job you price or approve from then on, and wherever you pick that item on a charge or an invoice line \u2014 but a job you have already approved keeps the price it was approved at, even on a draft invoice. An item code with no price anywhere falls back to the item's own selling price, and one with neither is left off and reported rather than billed at nothing.",
+    meaning: "What you charge for each item code \u2014 per piece, and optionally per bag for bulk lots. Billing \u203a Laundry prices holds your usual prices; a customer who has agreed something different has their own list on their page. In order, a job is priced from contract rates, then the customer's own price, then their rate card, then your usual price. Change a price and it is used by every job you price or approve from then on, and wherever you pick that item on a charge or an invoice line \u2014 but a job you have already approved keeps the price it was approved at, even on a draft invoice. An item code with no price anywhere falls back to the item's own selling price, and one with neither is left off and reported rather than billed at nothing.",
   },
   {
     term: "Billing method",
@@ -207,7 +211,7 @@ const SAFE = [
   "Inviting somebody, or changing what they can see. Settings › People, and you can change your mind at any time.",
   "Completing a job. It never bills anybody — it prices the job and puts it in front of whoever checks the charges. Anything that could not be priced is listed under Needs a price.",
   "Pricing a job, re-pricing it, and editing its charges — right up until you approve them.",
-  "Changing a laundry price, a customer's rate card or their billing method. No invoice already raised moves, and no job already approved is re-priced.",
+  "Changing a laundry price, a rate card, which card a customer is on, or their billing method. No invoice already raised moves, and no job already approved is re-priced.",
   "Creating last month's invoices. They arrive as drafts: you can add and remove lines, and nothing goes to a customer until you issue and email it.",
 ];
 

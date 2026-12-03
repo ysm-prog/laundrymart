@@ -9,6 +9,7 @@ import {
 } from "@/lib/domain/job-pricing";
 import { GST_RATE_FALLBACK } from "@/lib/domain/items";
 import { itemPriceListFor, priceListFor, type LaundryPriceRow } from "@/lib/domain/laundry-billing";
+import { loadCustomerRateCard } from "@/lib/items/rate-cards";
 import type { OrderItemInput } from "@/lib/domain/laundry-orders";
 import { checkBillingTransition, isBillingStatus, type BillingStatus } from "@/lib/domain/billing";
 import { logOrderActivity } from "@/lib/orders/activity";
@@ -258,7 +259,7 @@ export async function loadLotBooking(
 export async function priceItemsForCustomer(
   supabase: Client, tenantId: string, customerId: string, items: readonly OrderItemInput[],
 ): Promise<PricedJob> {
-  const [rateCard, priceRows] = await Promise.all([
+  const [rateCard, priceRows, listCard] = await Promise.all([
     loadRateCard(supabase, customerId),
     // The tier beneath the card (0018). Read unconditionally rather than only
     // when the card is missing, because a card that covers towels and says
@@ -277,6 +278,9 @@ export async function priceItemsForCustomer(
       .select("customer_id, item_type, item_id, unit_price, bag_price, taxable")
       .eq("tenant_id", tenantId)
       .returns<LaundryPriceRow[]>(),
+    // The named rate card the customer is on (0068) — between their own
+    // prices and the usual list, keyed on the item code like both.
+    loadCustomerRateCard(supabase, tenantId, customerId),
   ]);
 
   // The last tier (brief 1.3): the item master's own selling price, for the
@@ -304,7 +308,7 @@ export async function priceItemsForCustomer(
     priceList: priceListFor(customerId, priceRows.data ?? []),
     // The same list keyed on the item, which is the more specific answer within
     // this tier — a price written against TOW001 is a price for TOW001.
-    itemPriceList: itemPriceListFor(customerId, priceRows.data ?? []),
+    itemPriceList: itemPriceListFor(customerId, priceRows.data ?? [], listCard.rows),
     itemSellPrices: itemSellPriceList(sellRows ?? [], Number(tenant?.gst_rate ?? GST_RATE_FALLBACK)),
     itemNames: new Map((sellRows ?? []).map((row) => [row.id, row.name])),
   });
@@ -470,8 +474,8 @@ export async function priceAndSaveJob(
     return refuse(
       `${job.order_number}: nothing on this job could be priced — `
       + (card
-        ? "neither the rate card nor the laundry price list has a rate for what is on it."
-        : "this customer has no rate card and the laundry price list has no rate for what is on it."),
+        ? "neither their contract rates nor any price list has a rate for what is on it."
+        : "no price list — theirs, their rate card's or your usual one — has a rate for what is on it."),
       card,
     );
   }

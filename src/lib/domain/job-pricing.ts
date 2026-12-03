@@ -64,7 +64,7 @@ export type LaundryListPrice = {
    * `customer` and `default` are the two rows of the laundry price list (0018);
    * `item` is the item master's own selling price, the last tier (brief 1.3).
    */
-  source: "customer" | "default" | "item";
+  source: "customer" | "rate_card" | "default" | "item";
 };
 
 /**

@@ -140,7 +140,8 @@ export default async function CustomerDetailPage({
           independently (migration 0017), so this is the courtesy, not the gate. */}
       {can(session.role, "billing.read") ? (
         <Suspense fallback={<SkeletonRows rows={3} />}>
-          <BillingAndPricing customerId={id} writable={can(session.role, "billing.write")} />
+          <BillingAndPricing customerId={id} tenantId={session.tenantId}
+                             writable={can(session.role, "billing.write")} />
         </Suspense>
       ) : null}
 

@@ -30,17 +30,19 @@ import { updateCustomerBilling } from "../billing-actions";
  * snapshot it was approved with.
  */
 export async function BillingAndPricing({
-  customerId, writable,
-}: { customerId: string; writable: boolean }) {
+  customerId, tenantId, writable,
+}: { customerId: string; tenantId: string; writable: boolean }) {
   const supabase = await createClient();
 
   const { data: customer } = await supabase
     .from("customers")
-    .select("id, billing_method, rate_card_agreement_id, billing_email, payment_terms_days, " +
+    .select("id, billing_method, rate_card_agreement_id, rate_card_id, billing_email, payment_terms_days, " +
             "xero_contact_id, xero_contact_name, auto_approve")
+    .eq("tenant_id", tenantId)
     .eq("id", customerId)
     .maybeSingle<{
       id: string; billing_method: string; rate_card_agreement_id: string | null;
+      rate_card_id: string | null;
       billing_email: string | null; payment_terms_days: number;
       xero_contact_id: string | null; xero_contact_name: string | null;
       auto_approve: boolean | null;
@@ -60,6 +62,16 @@ export async function BillingAndPricing({
     }>>();
 
   const rateCard = (agreements ?? []).find((row) => row.id === customer.rate_card_agreement_id);
+
+  // The laundry's named rate cards (0068). Named by tenant (§23): the id chosen
+  // here is posted straight back into a write scoped to one laundry.
+  const { data: priceCards } = await supabase
+    .from("rate_cards")
+    .select("id, name")
+    .eq("tenant_id", tenantId)
+    .order("name")
+    .returns<Array<{ id: string; name: string }>>();
+  const priceCard = (priceCards ?? []).find((card) => card.id === customer.rate_card_id) ?? null;
 
   const { data: rates } = customer.rate_card_agreement_id
     ? await supabase
@@ -87,13 +99,28 @@ export async function BillingAndPricing({
 
           <Field
             label="Rate card"
+            name="rate_card_id"
+            hint={(priceCards ?? []).length === 0
+              ? "You have no rate cards yet. Make one under Billing › Rate cards, then choose it here."
+              : "Their price for each item code, where they have no price of their own. Changing it never alters an invoice already raised."}
+          >
+            <Select
+              name="rate_card_id"
+              defaultValue={customer.rate_card_id}
+              placeholder="No rate card — your usual prices"
+              options={(priceCards ?? []).map((card) => ({ value: card.id, label: card.name }))}
+            />
+          </Field>
+
+          <Field
+            label="Contract rates"
             name="rate_card_agreement_id"
-            hint="The agreement version whose rates price this customer's jobs. Changing it never alters an invoice already raised."
+            hint="Rates agreed in one of this customer's contracts. They beat every price list. Most customers need none."
           >
             <Select
               name="rate_card_agreement_id"
               defaultValue={customer.rate_card_agreement_id}
-              placeholder="No rate card — priced from your laundry price list"
+              placeholder="No contract rates"
               options={(agreements ?? []).map((row) => ({
                 value: row.id,
                 label: `${row.agreement_number} v${row.version} · ${row.status}`,
@@ -155,7 +182,8 @@ export async function BillingAndPricing({
         </form>
       ) : (
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
-          <ReadRow label="Rate card"
+          <ReadRow label="Rate card" value={priceCard?.name ?? "None — usual prices"} />
+          <ReadRow label="Contract rates"
                    value={rateCard ? `${rateCard.agreement_number} v${rateCard.version}` : "None"} />
           <ReadRow label="Billing method" value={BILLING_METHOD_LABELS[method]} />
           <ReadRow label="Invoice email" value={customer.billing_email ?? "—"} />
@@ -169,31 +197,42 @@ export async function BillingAndPricing({
       <div className="mt-6 border-t pt-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-semibold">Customer-specific rates</h3>
+            <h3 className="text-base font-semibold">Contract rates</h3>
             <p className="text-sm text-muted-foreground">
               {rateCard
                 ? <>The priced lines on {rateCard.agreement_number} v{rateCard.version}.</>
-                : "Set a rate card above to price this customer's jobs automatically."}
+                : priceCard
+                  ? <>Priced from the rate card <strong>{priceCard.name}</strong>, beneath any prices of their own.</>
+                  : "Priced from their own prices, then your usual prices."}
             </p>
           </div>
-          {rateCard ? (
-            <Link href={`/agreements/${rateCard.id}`} className="text-sm text-primary hover:underline">
-              Open the contract
-            </Link>
-          ) : null}
+          <div className="flex flex-wrap gap-x-4">
+            {priceCard ? (
+              <Link href={`/invoices/rate-cards/${priceCard.id}`}
+                    className="inline-flex min-h-9 items-center text-sm text-primary hover:underline">
+                Open the rate card
+              </Link>
+            ) : null}
+            {rateCard ? (
+              <Link href={`/agreements/${rateCard.id}`}
+                    className="inline-flex min-h-9 items-center text-sm text-primary hover:underline">
+                Open the contract
+              </Link>
+            ) : null}
+          </div>
         </div>
 
         <DataTable
           bare
-          label="Customer-specific rates"
+          label="Contract rates"
           rows={rates ?? []}
           empty={
             <EmptyState
-              title={rateCard ? "This rate card has no priced lines" : "No rate card"}
+              title={rateCard ? "This contract has no priced lines" : "No contract rates"}
               description={
                 rateCard
-                  ? "Jobs for this customer will arrive at review with nothing priced."
-                  : "Without one, completed jobs are priced from your laundry price list (Billing › Laundry prices). A rate card is only needed for rates agreed with this customer."
+                  ? "Nothing on the contract prices their laundry, so their price lists answer instead."
+                  : "Completed jobs are priced from their own prices, then their rate card, then your usual prices (Billing › Laundry prices)."
               }
             />
           }

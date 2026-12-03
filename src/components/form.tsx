@@ -327,7 +327,7 @@ export function WeekdayPicker({
 /** Disables itself while the server action is in flight. */
 export function SubmitButton({
   children = "Save", variant = "primary", pendingLabel = "Saving…", size = "lg", formId,
-  className, formAction, disabled = false,
+  className, formAction, disabled = false, name, value,
 }: {
   children?: ReactNode;
   variant?: "primary" | "danger" | "secondary" | "ghost" | "dangerGhost";
@@ -348,6 +348,13 @@ export function SubmitButton({
   formAction?: (formData: FormData) => void | Promise<void>;
   /** Not pressable yet — nothing is selected. Pending disables it as well. */
   disabled?: boolean;
+  /**
+   * Posted with the form only when *this* button is the one pressed — the job
+   * form's "Create and take another" says what to do after the save this way,
+   * one form and one action rather than two copies of either.
+   */
+  name?: string;
+  value?: string;
 }) {
   const { pending } = useFormStatus();
   // Mirrors BUTTON_VARIANTS in ui.tsx.
@@ -367,6 +374,7 @@ export function SubmitButton({
   const sizes = { md: "min-h-10 px-4", lg: "min-h-11 px-5" } as const;
   return (
     <button type="submit" disabled={pending || disabled} form={formId} formAction={formAction}
+            name={name} value={value}
             aria-busy={pending || undefined}
             className={cx(
               "inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition",

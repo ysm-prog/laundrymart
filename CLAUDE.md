@@ -654,6 +654,18 @@ key remains the way to reset or re-assert them through the Auth API, but nothing
   asked, where `due_date` is a generated column (delivery date, or collection date for a
   pickup job). A job's laundry list is replaced through `save_laundry_order_items()`, one
   transaction, because a delete-then-insert over PostgREST has a window with no items in it.
+- **A customer may be put on a rate card** (0068, the owner's request of 2026-12-03). A rate card
+  is a named price list by item code (`rate_cards` + `rate_card_prices`), assigned with
+  `customers.rate_card_id` on the customer's Billing & pricing card. The order a job is priced in
+  is **contract lines → the customer's own price → their rate card → the usual price → the item's
+  own selling price**; the customer's own price stays above the card so no override already typed
+  moves. Its prices are a table of their own and **not rows in `laundry_prices`**, because every
+  reader of that table treats "no customer" as the usual list and a card's rows would have joined
+  it. Read through `can_read_pricing()`, written by the Owner and the Office manager; a price or a
+  customer can only point at a card of its own laundry (composite keys), and deleting a card puts
+  its customers back on the usual prices (`on delete set null (rate_card_id)`). A card's price is a
+  price-list price (`pricing_model` `per_item`/`per_bag`), so automatic approval treats it as one.
+  The 0017 agreement field the screens called "Rate card" is now **Contract rates**.
 - **A job may be booked by the lot instead of item by item** (0066, the client's request of
   2026-11-27). The job form's **Laundry by Lot** switch (off by default, on both creation routes —
   Customer laundry › New and a customer's Take laundry, which are one form) replaces the item rows
@@ -825,7 +837,7 @@ Download / Send per customer and a bulk send) ·
 `/items[/:id]` · `/drivers` · `/vehicles` · `/routes/templates[/:id]` ·
 `/routes/daily[/:id|/:id/sheet]` · `/routes/planner` · `/jobs[/:id]` ·
 `/operations/{pickups,deliveries,exceptions}` · `/run` · `/warehouse[/:id]` · `/inventory` ·
-`/invoices[/:id|/prices|/charge-accounts]` · `/reports` · `/search` · `/help` ·
+`/invoices[/:id|/prices|/charge-accounts|/rate-cards[/:id]]` · `/reports` · `/search` · `/help` ·
 `/notifications` ·
 `/admin` (redirects) `[/depots|/users|/holidays|/audit|/notifications|/data|/invoicing|/operations]` ·
 `/platform[/admins|/settings|/release]` (platform admin only)
@@ -1585,6 +1597,16 @@ produce on demand.
   - Adds no table, column or function; changes no row. Eight self-assertions.
     `board_and_people_write.test.sql` (18), which fails 12 on a database without 0064.
     **Applied 2026-11-19** (§11).
+- `0068_rate_cards` — **a named price list, assigned to as many customers as it fits.**
+  `rate_cards` (name unique per laundry ignoring case and spaces, `unique (id, tenant_id)` as the
+  target of two composite keys), `rate_card_prices` (one per card per item, GST-inclusive like
+  `laundry_prices`, cascade with its card), `customers.rate_card_id` (composite FK,
+  `on delete set null (rate_card_id)` so the tenant id survives), and
+  `guard_rate_card_price_item()` (DEFINER, off the RPC surface) refusing another laundry's item.
+  Four explicit policies per table: SELECT `can_read_pricing()`, writes `super_admin`/
+  `operations_manager`; grants restated from nothing (0029's TRUNCATE). Adds no capability;
+  changes no row. Self-asserting, including exactly one FK from `customers` to `rate_cards`.
+  `rate_cards.test.sql` (19). **Not applied to the hosted project yet** (§11).
 - `0067_lot_price_setting` — **the lot price is the laundry's to set.** `tenant_lot_prices` (one
   row per laundry: `unit_price_ex_gst`, `0 < price <= 100000`; RLS on, SELECT on
   `can_read_pricing()`, INSERT/UPDATE on `has_role(super_admin, operations_manager)` — the
@@ -1903,7 +1925,7 @@ Proofs in `supabase/tests/`: `rls_isolation`, `rls_coverage`, `driver_scope`,
 `invoice_money_guards`, `invoice_issue_guard`, `billing_flow_guards`, `flow_runs_itself`,
 `operations_settings`, `billing_write_policies`, `hot_foreign_key_indexes`, `reopen_job_charges`,
 `invoice_sms`, `invoice_history_import`, `board_and_people_write`, `simplified_workflow`,
-`laundry_by_lot`, `lot_price_setting` (**840 assertions** across 47 files).
+`laundry_by_lot`, `lot_price_setting`, `rate_cards` (**859 assertions** across 48 files).
 
 **Count assertions, not lines starting with `ok`.** pgTAP's function is literally named `ok`, so
 psql prints a centred `ok` **column header** above each result — and `grep -c '^\s*ok '` counts
@@ -3981,6 +4003,36 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
+### 2026-12-03 · Rate cards, and "Create and take another" on the job form
+The owner's two requests. **One migration, `0068`, written and NOT yet applied to the hosted
+project** — apply it before this code reaches `Prod`, because the customer page, the pricer and
+the pickers read `customers.rate_card_id` and the two new tables at request time.
+- **Rate cards** (§4, §7): Billing › Rate cards lists them (codes priced, customers on each) and
+  makes one; a card's page prices it by item code with the same table as the usual list (blank =
+  the usual price, shown under each code), lists its customers, renames it and deletes it behind
+  `ConfirmSubmit`. A customer is put on one from the **Rate card** picker on their Billing &
+  pricing card (`billing.write`); their own price page shows the card's price under each blank
+  field. `pricing.read`/`pricing.write` gate the screens, pinned against `can_read_pricing()` and
+  0068's writer list by `rate-cards.test.ts`.
+- **One resolution, three readers**: `itemPriceListFor` (the pricer) and `buildItemPriceRows`
+  (the price screens and, through `attachListPrices`, the charge and invoice-line pickers) both
+  take the card's rows, loaded by `loadCustomerRateCard`, so "Price this job", a hand-picked item
+  and the running quote on the job form cannot price one code two ways.
+- **The contract tier is called "Contract rates"** on the customer card, the charges card, the
+  billing queue and the charge-source label ("From the contract"), so "rate card" means one thing.
+- **Create and take another** on a new job (not an edit, not a take-in from a collection): saves,
+  then reopens the form for the same customer, received date and received-via (and a driver
+  pickup's day and driver). `takeAnotherHref` in `orders/carry.ts`; `SubmitButton` gained
+  `name`/`value`.
+- Checks: 1823 unit tests across 117 files (`rate-cards.test.ts` 19, four of which fail with the
+  card tier removed; `take-another.test.ts` 5); all 68 migrations on a fresh Postgres 16, **859
+  pgTAP assertions across 48 files**, 0 failing, the seed on top; `verify` green. The new button
+  measured in a browser at 320/390/1440 in both themes: 44px, posts `then=another`, 0 console
+  errors. The job form's document overflow at 320 (78px) and 390 (8px) is identical with the
+  button removed, so it predates this; it is the quantity row, and is not fixed here.
+- **Not verified behind the auth gate.** Before trusting it: apply 0068, make a rate card, price
+  one code, put a customer on it, take a job in for that code and press Price this job.
+
 ### 2026-11-28 · Dependabot's #146 and the safe half of #147
 **No migration; no schema, RLS, capability or source change**: `git diff` over `src/` and
 `supabase/` is empty.

@@ -22,6 +22,7 @@ import {
 import { carriedDate, stepQuantity } from "@/lib/domain/intake";
 import {
   carriedBooking, carriedDelivery, carriedItems, carriedLots, carriedUuid, carriedVia, carryAnswers,
+  TAKE_ANOTHER_FIELD, TAKE_ANOTHER_VALUE,
 } from "./carry";
 import { MAX_LOTS, describeLots, lotPricing, readLotCount } from "@/lib/domain/lot-booking";
 import { customerAnswerUse, dateAnswerApplies, type IntakeTickets } from "./intake-tickets";
@@ -1332,6 +1333,16 @@ export function JobForm({
           <SubmitButton pendingLabel={editing ? "Saving…" : "Creating…"}>
             {editing ? "Save changes" : "Create job"}
           </SubmitButton>
+          {/* The same save, landing on an empty form for the same customer,
+              received the same day the same way — for a customer handing over
+              several lots at once. Not on an edit, and not on a take-in from a
+              collection, which is one job by definition (0050). */}
+          {editing || seed ? null : (
+            <SubmitButton variant="secondary" pendingLabel="Creating…"
+                          name={TAKE_ANOTHER_FIELD} value={TAKE_ANOTHER_VALUE}>
+              Create and take another
+            </SubmitButton>
+          )}
           {editing
             ? <ButtonLink href={`/orders/${order.id}`}>Cancel</ButtonLink>
             : <ButtonLink href="/orders">Cancel</ButtonLink>}

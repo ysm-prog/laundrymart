@@ -9,7 +9,18 @@ where that is genuinely what it is. The multi-tenancy architecture stays: one op
 fact about today's data, not a reason to drop `tenant_id`, RLS, or §23's rule that a read feeding a
 write names its tenant.
 
-## Latest: Dependabot #146 + safe half of #147 (2026-11-28)
+## Latest: rate cards + "Create and take another" (2026-12-03)
+- `0068`: `rate_cards`, `rate_card_prices`, `customers.rate_card_id`. **Not applied live yet** —
+  apply before merging to Prod (pages, pricer and pickers read it at request time).
+- Pricing order: contract lines → customer's own → rate card → usual → item selling price.
+  Card prices are NOT in `laundry_prices` (would leak into the usual list).
+- Screens: Billing › Rate cards (`pricing.read`/`.write`); picker on customer Billing & pricing.
+  The 0017 agreement field is now labelled "Contract rates".
+- Job form: "Create and take another" (new jobs only, not take-ins) → `/orders/new` with same
+  customer, received date, received-via. `takeAnotherHref` in `orders/carry.ts`.
+- 1823 tests, 859 pgTAP across 48 files, verify green. Branch `claude/admiring-allen-l29wds`.
+
+## Previously: Dependabot #146 + safe half of #147 (2026-11-28)
 - Runtime: supabase-js 2.119.2, lucide-react 1.82.0, resend 6.41.0. Dev: Playwright 1.65.1, Tailwind
   4.3.5, @types/node 26.6.11, postcss 8.5.34, vitest 5.1.2. TS 7 / ESLint 10 still blocked
   (typescript-eslint 8.74.0 peer `<6.1.0`). No source change. verify green, 1799 tests.

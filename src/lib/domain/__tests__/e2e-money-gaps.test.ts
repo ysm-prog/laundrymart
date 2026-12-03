@@ -141,7 +141,7 @@ import { readFileSync } from "node:fs";
 
 describe("a charge says where its price came from", () => {
   it("labels by source, not 'Added by hand' for everything off the price list", () => {
-    expect(chargeSourceLabel({ source_agreement_line_id: "x", pricing_model: "per_item" })).toBe("From the rate card");
+    expect(chargeSourceLabel({ source_agreement_line_id: "x", pricing_model: "per_item" })).toBe("From the contract");
     expect(chargeSourceLabel({ source_agreement_line_id: null, pricing_model: "per_item" })).toBe("From the price list");
     expect(chargeSourceLabel({ source_agreement_line_id: null, pricing_model: null })).toBe("Added by hand");
   });

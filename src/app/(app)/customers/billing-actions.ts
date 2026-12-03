@@ -32,6 +32,8 @@ export async function updateCustomerBilling(formData: FormData): Promise<void> {
     // "" is the real answer here — a customer with no rate card yet is normal,
     // and their jobs simply arrive at review unpriced for somebody to price.
     rate_card_agreement_id: optionalUuid,
+    // The named rate card (0068). "" is "no card — the usual prices".
+    rate_card_id: optionalUuid,
     billing_email: z.preprocess(
       (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
       z.string().email("That is not a valid email address").optional(),
@@ -52,14 +54,28 @@ export async function updateCustomerBilling(formData: FormData): Promise<void> {
 
   const { data: before } = await supabase
     .from("customers")
-    .select("business_name, billing_method, rate_card_agreement_id, payment_terms_days")
+    .select("business_name, billing_method, rate_card_agreement_id, rate_card_id, payment_terms_days")
     .eq("tenant_id", session.tenantId)
     .eq("id", parsed.data.id)
     .maybeSingle<{
       business_name: string; billing_method: string;
-      rate_card_agreement_id: string | null; payment_terms_days: number;
+      rate_card_agreement_id: string | null; rate_card_id: string | null; payment_terms_days: number;
     }>();
   if (!before) return fail("/customers", "That customer could not be found.");
+
+  // §23: the posted card id is checked against this laundry. The composite key
+  // (0068) would refuse another laundry's card anyway; this turns that refusal
+  // into a sentence rather than a foreign-key message.
+  if (parsed.data.rate_card_id) {
+    const { data: card } = await supabase
+      .from("rate_cards").select("id")
+      .eq("tenant_id", session.tenantId)
+      .eq("id", parsed.data.rate_card_id)
+      .maybeSingle<{ id: string }>();
+    if (!card) {
+      return fail(detail, "That rate card could not be found. Reload the page and choose again.");
+    }
+  }
 
   const { error } = await supabase
     .from("customers")
@@ -69,6 +85,7 @@ export async function updateCustomerBilling(formData: FormData): Promise<void> {
       // another customer, so a tampered form field is rejected by the database
       // rather than trusted because the select only listed the right ones.
       rate_card_agreement_id: parsed.data.rate_card_agreement_id ?? null,
+      rate_card_id: parsed.data.rate_card_id ?? null,
       billing_email: parsed.data.billing_email ?? null,
       payment_terms_days: parsed.data.payment_terms_days,
       xero_contact_id: parsed.data.xero_contact_id ?? null,
@@ -86,10 +103,11 @@ export async function updateCustomerBilling(formData: FormData): Promise<void> {
     summary: `${before.business_name}: billing settings`,
     metadata: {
       billing_method: { from: before.billing_method, to: parsed.data.billing_method },
-      rate_card: {
+      contract_rates: {
         from: before.rate_card_agreement_id,
         to: parsed.data.rate_card_agreement_id ?? null,
       },
+      rate_card: { from: before.rate_card_id, to: parsed.data.rate_card_id ?? null },
       payment_terms_days: { from: before.payment_terms_days, to: parsed.data.payment_terms_days },
     },
   });

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LaundryPriceRow } from "@/lib/domain/laundry-billing";
+import { loadCustomerRateCard } from "@/lib/items/rate-cards";
 import {
   buildItemPriceRows, effectiveListPrice, type PricedItem, type PriceValue,
 } from "@/lib/domain/laundry-prices";
@@ -45,16 +46,22 @@ export async function attachListPrices<T extends PricedItem>(
     .eq("tenant_id", tenantId)
     .not("item_id", "is", null);
 
-  const { data } = await (customerId
-    ? scope.or(`customer_id.eq.${customerId},customer_id.is.null`)
-    : scope.is("customer_id", null)
-  ).returns<LaundryPriceRow[]>();
+  const [{ data }, card] = await Promise.all([
+    (customerId
+      ? scope.or(`customer_id.eq.${customerId},customer_id.is.null`)
+      : scope.is("customer_id", null)
+    ).returns<LaundryPriceRow[]>(),
+    // Their rate card (0068), between their own price and the usual one —
+    // the same three tiers `priceItemsForCustomer` reads, so picking an item by
+    // hand and pressing "Price this job" cannot price one code two ways.
+    loadCustomerRateCard(supabase, tenantId, customerId),
+  ]);
 
   // `buildItemPriceRows` resolves each item against the scope it is given, so
   // passing the customer id here is what makes their own rate win. With none —
   // a manual invoice raised against nobody — the usual list is the answer.
   // `effectiveListPrice`, not `price`: for a customer `price` is their own row
   // alone, so reading it drops the usual price for everybody without an override.
-  return buildItemPriceRows(items, data ?? [], customerId)
+  return buildItemPriceRows(items, data ?? [], customerId, card.rows)
     .map((row) => ({ ...row.item, list_price: effectiveListPrice(row) }));
 }

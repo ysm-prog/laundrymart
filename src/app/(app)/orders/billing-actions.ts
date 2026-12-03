@@ -81,7 +81,7 @@ export async function priceJobCharges(formData: FormData): Promise<void> {
   // editor above the button.
   if (!priced.ok) {
     const link = priced.card
-      ? { href: `/agreements/${priced.card.id}`, label: "Open the rate card" }
+      ? { href: `/agreements/${priced.card.id}`, label: "Open the contract" }
       : { href: "/invoices/prices", label: "Set your laundry prices" };
     return fail(back, priced.error, priced.customerId ? link : undefined);
   }
