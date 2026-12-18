@@ -1,7 +1,7 @@
 import { requireCapability } from "@/lib/auth/context";
 import { createClient } from "@/lib/supabase/server";
 import {
-  formatAbn, invoiceProfileGaps, parseInvoiceProfile,
+  formatAbn, invoiceProfileGaps, parseInvoiceProfile, replyToAddress,
 } from "@/lib/domain/invoice-profile";
 import { CONTROL, Card, FormSection, Notice, PageHeader, cx } from "@/components/ui";
 import { Checkbox, Field, FormActions, Input, SubmitButton } from "@/components/form";
@@ -28,6 +28,7 @@ export default async function InvoicingSettingsPage() {
     .from("tenants").select("name, abn, settings").eq("id", session.tenantId)
     .maybeSingle<{ name: string; abn: string | null; settings: unknown }>();
   const profile = parseInvoiceProfile(tenant?.settings);
+  const replyTo = replyToAddress(profile);
   const gaps = invoiceProfileGaps(tenant?.abn ?? null, profile);
   const automation = parseAutomation(tenant?.settings);
 
@@ -76,6 +77,16 @@ export default async function InvoicingSettingsPage() {
             </Field>
             <Field label="Website" name="website" hint="Printed under the email, the way it reads — no https://.">
               <Input name="website" defaultValue={profile.website ?? ""} placeholder="adelaidetowelservice.com.au" />
+            </Field>
+          </FormSection>
+          <FormSection title="Replies to your emails"
+                       description="Invoices, statements, delivery confirmations and overdue reminders are sent from a no-reply address. When a customer presses Reply, their answer goes to the address below.">
+            <Field label="Replies go to" name="reply_to_email"
+                   hint={replyTo
+                     ? `Replies currently go to ${replyTo}${profile.replyToEmail ? "" : " (your accounts email)"}. Leave blank to use the accounts email.`
+                     : "Nobody receives replies yet. Add an address here, or an accounts email above."}>
+              <Input name="reply_to_email" type="email" defaultValue={profile.replyToEmail ?? ""}
+                     placeholder="accounts@yourbusiness.com.au" autoComplete="email" />
             </Field>
           </FormSection>
           <FormSection title="How customers pay you"

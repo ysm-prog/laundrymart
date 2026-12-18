@@ -2636,6 +2636,19 @@ with its PDF, the delivery confirmation, the overdue chase, the invitation and t
 - Outlook on Windows renders through Word, which ignores `max-width` on a `div`, so the card is
   a table. Four lines, and it is the thing that has worked in every client for fifteen years.
 
+**A customer's reply reaches the laundry, not the no-reply sender** (2026-12-18). Mail leaves
+from `INVOICE_FROM_EMAIL`, a no-reply address, so a customer pressing Reply on an invoice used to
+reach whatever the deployment's `INVOICE_REPLY_TO` said, or nobody. `invoiceProfile.replyToEmail`
+is the laundry's own answer, set on Settings › Invoicing under "Replies to your emails";
+`replyToAddress` resolves it, then the accounts email (which every invoice already prints as
+"Send Remittance To"), and only then lets `sendEmail` fall back to the deployment variable. Passed
+by every customer-facing sender — the invoice, the statement (one-off and monthly), the delivery
+confirmation, the overdue chase and the test email, which says where its own reply will land.
+**Staff mail is deliberately left on the deployment default**: an invitation is not the laundry
+writing to a customer. Stored inside the `invoiceProfile` key, so it needed no migration; a
+malformed address is refused on save and skipped at send time, because Resend refuses the whole
+message over a bad header.
+
 **The provider is optional and says so.** With no `RESEND_API_KEY`/`INVOICE_FROM_EMAIL` the app
 runs, Settings › Notifications shows a warning, and every send action reports "no email provider
 is configured" rather than a success that did not happen. **Nothing has ever been sent from this
@@ -4064,6 +4077,14 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
+### 2026-12-18 · Replies go to the laundry, set in Settings › Invoicing
+The owner's request: email goes out from a no-reply address, so a customer replying to an invoice
+reached nobody. **No migration.** §10d has the rule. "Replies go to" on Settings › Invoicing
+stores `invoiceProfile.replyToEmail`; blank uses the accounts email. Every customer-facing sender
+passes it through `sendEmail`'s new `replyTo`, and Settings › Notifications shows where replies
+go, with the test email inviting a reply to prove it. `reply-to.test.ts` covers the rule, the
+stored field, the form/action seam and every sender; the transport test was confirmed to fail
+with the old env-only reply-to restored.
 ### 2026-12-18 · Automatic approval could never open a draft: next_number refused the service role
 **769 auto-approved jobs (≈$38k) sat in Awaiting invoice › "Approved, not on a draft"**, the list
 this screen calls normally empty. `autoApproveIfClean` runs on the service-role client and places
