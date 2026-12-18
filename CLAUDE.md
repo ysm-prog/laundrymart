@@ -1610,6 +1610,12 @@ produce on demand.
   - Adds no table, column or function; changes no row. Eight self-assertions.
     `board_and_people_write.test.sql` (18), which fails 12 on a database without 0064.
     **Applied 2026-11-19** (§11).
+- `0070_next_number_service_role` — **automatic approval can open a draft.** `next_number` lets
+  `auth.role() = 'service_role'` through beside `is_member(t)`; the rest of the body is unchanged.
+  Auto-approve runs on the service-role client, which has no `auth.uid()`, so every draft it needed
+  to open was refused 42501 and 769 approved jobs sat on no invoice. A signed-in non-member is still
+  refused. `scripts/health/pg-bootstrap.sql` gained Supabase's `auth.role()` so CI can run it.
+  `next_number_service_role.test.sql` (3). **Applied 2026-12-18** (`20261218065224`) (§11).
 - `0069_fractional_lots` — **a lot booking may be part of a lot.** `laundry_orders.lot_count`
   `integer` → **unconstrained `numeric`** and `chk_laundry_orders_booking_type` rebuilt to
   `0 < lot_count <= 9999 and lot_count = trunc(lot_count, 2)`. Unconstrained rather than
@@ -1954,7 +1960,7 @@ Proofs in `supabase/tests/`: `rls_isolation`, `rls_coverage`, `driver_scope`,
 `invoice_money_guards`, `invoice_issue_guard`, `billing_flow_guards`, `flow_runs_itself`,
 `operations_settings`, `billing_write_policies`, `hot_foreign_key_indexes`, `reopen_job_charges`,
 `invoice_sms`, `invoice_history_import`, `board_and_people_write`, `simplified_workflow`,
-`laundry_by_lot`, `lot_price_setting`, `rate_cards`, `fractional_lots` (**883 assertions** across 49 files).
+`laundry_by_lot`, `lot_price_setting`, `rate_cards`, `fractional_lots`, `next_number_service_role` (**886 assertions** across 50 files).
 
 **Count assertions, not lines starting with `ok`.** pgTAP's function is literally named `ok`, so
 psql prints a centred `ok` **column header** above each result — and `grep -c '^\s*ok '` counts
@@ -2685,6 +2691,12 @@ reports six false gaps.
   `set_records_archived`, `sync_invoice_line_account`, `tenant_members`). That is the 0042 trap
   leaving its usual trace: text typed into `apply_migration` reformatted a little against the file.
   Worth knowing before anybody reads a raw `md5(prosrc)` mismatch as drift.
+
+**`0070_next_number_service_role` was applied on 2026-12-18** (`20261218065224`) through the
+connector, before its code merged (it changes no column the code reads). Pre-flight: the live body
+matched the one 0070 replaces. Proved in a block that ended by raising: the service role drew
+`00415378`, a signed-in non-member was refused 42501, and the invoice sequence still read 15378
+afterwards. `anon` still cannot execute it.
 
 **`0069_fractional_lots` was applied on 2026-12-18** (`20261218061910`) through the connector,
 first attempt, at the owner's instruction; its self-assertions passed. **The code is not on `Prod`
