@@ -28,11 +28,19 @@ export type InvoiceProfile = {
    * uploaded on Settings › Invoicing; never a file in this repository.
    */
   logoPath: string | null;
+  /**
+   * Where a customer's reply to an email from this app lands. Mail goes out from
+   * the deployment's no-reply sender, so without this a reply to an invoice or a
+   * reminder reaches nobody. Blank means the accounts email above answers instead
+   * (`replyToAddress`). Not printed anywhere: it is an email header, not a line.
+   */
+  replyToEmail: string | null;
 };
 
 export const EMPTY_PROFILE: InvoiceProfile = {
   addressLines: [], phone: null, email: null, website: null,
   bankAccountName: null, bsb: null, accountNumber: null, logoPath: null,
+  replyToEmail: null,
 };
 
 const text = z.string().trim().max(200).nullable().optional();
@@ -40,6 +48,7 @@ const stored = z.object({
   addressLines: z.array(z.string().trim().max(200)).max(6).optional(),
   phone: text, email: text, website: text, bankAccountName: text, bsb: text, accountNumber: text,
   logoPath: z.string().trim().max(300).nullable().optional(),
+  replyToEmail: text,
 });
 
 const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
@@ -55,7 +64,29 @@ export function parseInvoiceProfile(settings: unknown): InvoiceProfile {
     phone: clean(p.phone), email: clean(p.email), website: clean(p.website),
     bankAccountName: clean(p.bankAccountName), bsb: clean(p.bsb),
     accountNumber: clean(p.accountNumber), logoPath: clean(p.logoPath),
+    replyToEmail: clean(p.replyToEmail),
   };
+}
+
+/**
+ * The address a customer's reply goes to: the laundry's own reply-to address,
+ * else its accounts email — which every invoice already prints as "Send
+ * Remittance To", so it is where a customer would expect an answer to come from.
+ * Null when the laundry has given neither, and `sendEmail` then falls back to the
+ * deployment's `INVOICE_REPLY_TO`. Only an address that looks like one is used:
+ * a malformed header would make the provider refuse the whole message.
+ */
+export function replyToAddress(profile: Pick<InvoiceProfile, "replyToEmail" | "email">): string | null {
+  for (const candidate of [profile.replyToEmail, profile.email]) {
+    const value = candidate?.trim();
+    if (value && looksLikeEmail(value)) return value;
+  }
+  return null;
+}
+
+/** Deliberately loose — one @, something either side, a dot after it, no spaces. */
+export function looksLikeEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
 /**

@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { recordAudit } from "@/lib/audit";
 import { describeDbError, done, fail, firstIssue, toObject } from "@/lib/actions";
 import { emailIsConfigured, sendEmail } from "@/lib/email/send";
+import { parseInvoiceProfile, replyToAddress } from "@/lib/domain/invoice-profile";
 import { NOTIFICATION_EVENTS, NOTIFICATION_KINDS, type NotificationKind } from "@/lib/notifications/kinds";
 import {
   defaultSettings, parseSettings, serialiseSettings, DEFAULT_OVERDUE_REMINDER,
@@ -115,13 +116,26 @@ export async function sendTestEmail(): Promise<void> {
     );
   }
 
+  // Carries the laundry's reply-to address like every customer email, so the
+  // owner can test that half too: reply to the test and see where it lands.
+  const supabase = await createClient();
+  const { data: tenantRow } = await supabase
+    .from("tenants").select("settings").eq("id", session.tenantId)
+    .maybeSingle<{ settings: unknown }>();
+  const replyTo = replyToAddress(parseInvoiceProfile(tenantRow?.settings));
+  const replyLine = replyTo
+    ? `Reply to this email and the reply should arrive at ${replyTo}.`
+    : "No reply-to address is set, so a customer's reply will not reach you. Add one in Settings › Invoicing.";
+
   const result = await sendEmail({
     to: session.email,
     subject: `${session.tenantName} — email delivery test`,
     html: "<p>This is a test from Electro Services. If you are reading it, invoice emails, "
-      + "delivery confirmations and overdue reminders can reach your customers.</p>",
+      + "delivery confirmations and overdue reminders can reach your customers.</p>"
+      + `<p>${escapeHtml(replyLine)}</p>`,
     text: "This is a test from Electro Services. If you are reading it, invoice emails, "
-      + "delivery confirmations and overdue reminders can reach your customers.",
+      + "delivery confirmations and overdue reminders can reach your customers.\n\n" + replyLine,
+    replyTo,
   });
 
   await recordAudit(session, {
@@ -131,7 +145,9 @@ export async function sendTestEmail(): Promise<void> {
   });
 
   if (!result.ok) return fail(BACK, `The test could not be sent. ${result.error}`);
-  return done(BACK, `Test email sent to ${session.email}. Check your inbox.`);
+  return done(BACK, replyTo
+    ? `Test email sent to ${session.email}. Reply to it to check replies reach ${replyTo}.`
+    : `Test email sent to ${session.email}. Check your inbox.`);
 }
 
 /** Back to the shipped defaults, including the owner's reminder schedule. */
@@ -159,4 +175,9 @@ export async function resetNotificationSettings(): Promise<void> {
 
   revalidatePath(BACK);
   return done(BACK, "Back to the default settings — customer emails are off again.");
+}
+
+/** The reply line goes into HTML; an address typed into Settings is not trusted markup. */
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

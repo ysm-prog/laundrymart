@@ -35,7 +35,7 @@ vi.mock("@/lib/pdf/invoice-data", () => ({
   loadInvoiceForPdf: async () => mocks.invoice && {
     invoice: { invoice_number: "INV00042", balance: 80.2, due_date: "2026-11-16", currency: "AUD", ...mocks.invoice },
     customer: { billing_email: "accounts@acme.example" },
-    tenant: { name: "Harbour Linen Co" },
+    tenant: { name: "Harbour Linen Co", profile: { replyToEmail: "office@harbour.example", email: "accounts@harbour.example" } },
   },
 }));
 
@@ -87,6 +87,8 @@ describe("sending an invoice through a mocked mail provider", () => {
 
     expect(result).toEqual({ ok: true, invoiceNumber: "INV00042", recipient: "accounts@acme.example" });
     const message = mocks.sendEmail.mock.calls[0]![0];
+    // A reply goes to the laundry, not to the no-reply address it was sent from.
+    expect(message.replyTo).toBe("office@harbour.example");
     expect(message.to).toBe("accounts@acme.example");
     expect(message.attachments[0].filename).toBe("INV00042.pdf");
 

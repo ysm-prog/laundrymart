@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { emailIsConfigured } from "@/lib/email/send";
 import { NOTIFICATION_EVENTS, NOTIFICATION_KINDS, audienceWords } from "@/lib/notifications/kinds";
 import { parseSettings } from "@/lib/notifications/settings";
+import { parseInvoiceProfile, replyToAddress } from "@/lib/domain/invoice-profile";
+import Link from "next/link";
 import { Card, Eyebrow, Notice, PageHeader } from "@/components/ui";
 import { Checkbox, Field, FormActions, Input, SubmitButton } from "@/components/form";
 import { resetNotificationSettings, saveNotificationSettings, sendTestEmail } from "./actions";
@@ -31,6 +33,7 @@ export default async function NotificationSettingsPage() {
     .maybeSingle<{ settings: unknown }>();
 
   const settings = parseSettings(tenant?.settings);
+  const replyTo = replyToAddress(parseInvoiceProfile(tenant?.settings));
   const reminder = settings.customerEmail.overdueReminder;
   const mailReady = emailIsConfigured();
 
@@ -151,6 +154,14 @@ export default async function NotificationSettingsPage() {
           <p className="mt-2 text-xs text-muted-foreground">
             A test proves the provider can be reached. To prove the whole path, also
             email one real invoice from its own page — that one carries the PDF.
+          </p>
+          <p className="mt-2 text-sm">
+            {replyTo
+              ? <>Replies to these emails go to <strong>{replyTo}</strong>. </>
+              : <>Nobody receives replies to these emails yet. </>}
+            <Link href="/admin/invoicing" className="text-primary hover:underline">
+              Change where replies go
+            </Link>
           </p>
         </Card>
       </div>
