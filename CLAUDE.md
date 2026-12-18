@@ -4064,6 +4064,17 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
+### 2026-12-18 · Xero invoice push: the line read named no constraint and failed for every invoice
+**No app-issued invoice had ever reached Xero.** `pushInvoiceToXero` read the lines with
+`items(xero_item_code, gl_accounts(xero_account_code))`, but `items` has had four FKs to
+`gl_accounts` since 0044 (income, expense, cost of sales, asset). PostgREST refused the query with
+PGRST201, the code destructured only `data`, and the null was reported to the office as *"That
+invoice has no lines, so there is nothing to send."* The account pre-flight masked it until every
+account in use had a Xero code. The item hop now names `items_income_account_id_fkey`, and a failed
+line read is recorded with the database's own code and message instead of "no lines". Two tests in
+`push-mocked.test.ts` pin both. Found while clearing the Xero problems list; the Billing › Xero
+mappings for 4-1702 and the seven unused income accounts were entered on the live tenant the same
+day (data, not code). No migration.
 ### 2026-12-18 · Part lots: 0.5, 1.5, 2.5 lots, priced proportionally
 The client's request: "How many lots?" took whole numbers only. **One migration, `0069`, applied
 live on 2026-12-18 before the merge** (§11). No capability, role or policy change.
