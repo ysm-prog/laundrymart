@@ -6,6 +6,7 @@ import { loadInvoiceForPdf } from "@/lib/pdf/invoice-data";
 import { invoiceFileName, renderInvoicePdf } from "@/lib/pdf/render";
 import { buildInvoiceEmail } from "@/lib/email/invoice-email";
 import { sendEmail } from "@/lib/email/send";
+import { replyToAddress } from "@/lib/domain/invoice-profile";
 import { logOrderActivity } from "@/lib/orders/activity";
 import { settledStatus } from "@/lib/domain/payment-gate";
 import { buildInvoiceSms, displayMobile, normaliseMobile } from "@/lib/domain/sms";
@@ -73,6 +74,7 @@ export async function sendInvoice(
     html,
     text,
     attachments: [{ filename: invoiceFileName(invoiceNumber), content: pdf }],
+    replyTo: replyToAddress(data.tenant.profile),
   });
 
   if (!result.ok) {

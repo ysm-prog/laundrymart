@@ -37,6 +37,7 @@ import {
   daysBetween, minutesOfDayIn, runIsLate,
 } from "@/lib/notifications/sweep-rules";
 import { sendEmail, emailIsConfigured } from "@/lib/email/send";
+import { parseInvoiceProfile, replyToAddress } from "@/lib/domain/invoice-profile";
 import { buildOverdueEmail } from "@/lib/email/overdue-email";
 import { sendMonthlyStatements } from "@/lib/invoices/monthly-statements";
 
@@ -206,7 +207,10 @@ async function chaseOverdueInvoices(
       sequence,
     });
 
-    const result = await sendEmail({ to: recipient, subject, html, text });
+    const result = await sendEmail({
+      to: recipient, subject, html, text,
+      replyTo: replyToAddress(parseInvoiceProfile(tenant.settings)),
+    });
 
     // No session here, so `recordAudit()` (which needs one) is not the tool;
     // the row is written directly with a null actor — nobody did this, a clock did.

@@ -157,7 +157,7 @@ export async function pushInvoiceToXero(
   const blocked = pushBlockedReason(xeroAccountProblems(await loadUsedAccounts(tenantId), null));
   if (blocked) return await record(supabase, invoice.id, tenantId, { ok: false, reason: blocked });
 
-  const [{ data: customer }, { data: lines }] = await Promise.all([
+  const [{ data: customer }, { data: lines, error: linesError }] = await Promise.all([
     supabase.from("customers")
       .select("business_name, trading_name, billing_email, xero_contact_id, xero_contact_name, " +
               "billing_address_line1, billing_address_line2, billing_suburb, billing_state, " +
@@ -174,13 +174,15 @@ export async function pushInvoiceToXero(
     // or corrects a wrong one and presses Retry, should have the corrected code
     // sent. What is frozen is the amount, which `job_charge_snapshots` holds.
     //
-    // Aliased, and every hop unambiguous: `invoice_lines` has exactly one FK to
-    // `gl_accounts` and one to `items`, and `items` one to `gl_accounts`. This
-    // repo has shipped an ambiguous embed that was compile-clean, test-clean and
-    // dead in production with PGRST201.
+    // Every hop unambiguous: `invoice_lines` has exactly one FK to `gl_accounts`
+    // and one to `items`. **`items` has four to `gl_accounts`** since 0044
+    // (income, expense, cost of sales, asset), so the item's hop names its
+    // constraint — the income account is the one a sales line is coded to.
+    // Unnamed, PostgREST refused the whole query with PGRST201, `data` came back
+    // null, and every invoice was reported as having no lines (2026-12-18).
     supabase.from("invoice_lines")
       .select("description, quantity, unit_price, taxable, " +
-              "items(xero_item_code, gl_accounts(xero_account_code)), " +
+              "items(xero_item_code, gl_accounts!items_income_account_id_fkey(xero_account_code)), " +
               // 0036's direct link. Unambiguous: `invoice_lines` has exactly one
               // FK to `gl_accounts`, so this embed needs no constraint name.
               "gl_accounts(xero_account_code)")
@@ -192,6 +194,14 @@ export async function pushInvoiceToXero(
   if (!customer) {
     return await record(supabase, invoice.id, tenantId,
       { ok: false, reason: "That invoice's customer could not be read." });
+  }
+  // A failed read is not an empty invoice. Saying "no lines" for a query error
+  // hid the PGRST201 above for weeks; the database's own words are the clue.
+  if (linesError) {
+    return await record(supabase, invoice.id, tenantId, {
+      ok: false,
+      reason: `That invoice's lines could not be read (${linesError.code ?? "error"}): ${linesError.message}`,
+    });
   }
   if (!lines || lines.length === 0) {
     return await record(supabase, invoice.id, tenantId,

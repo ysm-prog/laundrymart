@@ -37,6 +37,12 @@ export async function sendEmail(message: {
   html: string;
   text: string;
   attachments?: Attachment[];
+  /**
+   * Where a reply should go. Mail is sent from the deployment's no-reply address,
+   * so customer-facing mail passes the laundry's own (`replyToAddress`); without
+   * one the deployment's `INVOICE_REPLY_TO` answers, and without that, nobody.
+   */
+  replyTo?: string | null;
 }): Promise<SendResult> {
   const config = configured();
   if (!config) {
@@ -53,7 +59,7 @@ export async function sendEmail(message: {
       subject: message.subject,
       html: message.html,
       text: message.text,
-      replyTo: env.INVOICE_REPLY_TO,
+      replyTo: message.replyTo?.trim() || env.INVOICE_REPLY_TO,
       attachments: message.attachments?.map((file) => ({
         filename: file.filename,
         content: file.content,

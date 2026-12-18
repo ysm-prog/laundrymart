@@ -17,6 +17,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { recordAudit } from "@/lib/audit";
 import { sendEmail, emailIsConfigured } from "@/lib/email/send";
+import { parseInvoiceProfile, replyToAddress } from "@/lib/domain/invoice-profile";
 import { buildDeliveryEmail, type DeliveredLine } from "@/lib/email/delivery-email";
 import { signMedia } from "@/lib/media-urls";
 import { MEDIA_EMAIL_TTL_SECONDS } from "@/lib/media";
@@ -99,7 +100,16 @@ export async function sendDeliveryConfirmation(
       signatureUrl: signatures[0]?.url ?? null,
     });
 
-    const result = await sendEmail({ to: recipient, subject, html, text });
+    // The laundry's reply-to address, named by tenant (§23) on the caller's own
+    // client — every member reads `tenants`. A failed read sends with the
+    // deployment's default rather than not at all.
+    const { data: tenantRow } = await supabase
+      .from("tenants").select("settings").eq("id", session.tenantId)
+      .maybeSingle<{ settings: unknown }>();
+    const result = await sendEmail({
+      to: recipient, subject, html, text,
+      replyTo: replyToAddress(parseInvoiceProfile(tenantRow?.settings)),
+    });
 
     await recordAudit(session, {
       entity: "delivery",

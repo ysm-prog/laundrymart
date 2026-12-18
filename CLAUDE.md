@@ -1610,6 +1610,12 @@ produce on demand.
   - Adds no table, column or function; changes no row. Eight self-assertions.
     `board_and_people_write.test.sql` (18), which fails 12 on a database without 0064.
     **Applied 2026-11-19** (§11).
+- `0070_next_number_service_role` — **automatic approval can open a draft.** `next_number` lets
+  `auth.role() = 'service_role'` through beside `is_member(t)`; the rest of the body is unchanged.
+  Auto-approve runs on the service-role client, which has no `auth.uid()`, so every draft it needed
+  to open was refused 42501 and 769 approved jobs sat on no invoice. A signed-in non-member is still
+  refused. `scripts/health/pg-bootstrap.sql` gained Supabase's `auth.role()` so CI can run it.
+  `next_number_service_role.test.sql` (3). **Applied 2026-12-18** (`20261218065224`) (§11).
 - `0069_fractional_lots` — **a lot booking may be part of a lot.** `laundry_orders.lot_count`
   `integer` → **unconstrained `numeric`** and `chk_laundry_orders_booking_type` rebuilt to
   `0 < lot_count <= 9999 and lot_count = trunc(lot_count, 2)`. Unconstrained rather than
@@ -1954,7 +1960,7 @@ Proofs in `supabase/tests/`: `rls_isolation`, `rls_coverage`, `driver_scope`,
 `invoice_money_guards`, `invoice_issue_guard`, `billing_flow_guards`, `flow_runs_itself`,
 `operations_settings`, `billing_write_policies`, `hot_foreign_key_indexes`, `reopen_job_charges`,
 `invoice_sms`, `invoice_history_import`, `board_and_people_write`, `simplified_workflow`,
-`laundry_by_lot`, `lot_price_setting`, `rate_cards`, `fractional_lots` (**883 assertions** across 49 files).
+`laundry_by_lot`, `lot_price_setting`, `rate_cards`, `fractional_lots`, `next_number_service_role` (**886 assertions** across 50 files).
 
 **Count assertions, not lines starting with `ok`.** pgTAP's function is literally named `ok`, so
 psql prints a centred `ok` **column header** above each result — and `grep -c '^\s*ok '` counts
@@ -2636,6 +2642,19 @@ with its PDF, the delivery confirmation, the overdue chase, the invitation and t
 - Outlook on Windows renders through Word, which ignores `max-width` on a `div`, so the card is
   a table. Four lines, and it is the thing that has worked in every client for fifteen years.
 
+**A customer's reply reaches the laundry, not the no-reply sender** (2026-12-18). Mail leaves
+from `INVOICE_FROM_EMAIL`, a no-reply address, so a customer pressing Reply on an invoice used to
+reach whatever the deployment's `INVOICE_REPLY_TO` said, or nobody. `invoiceProfile.replyToEmail`
+is the laundry's own answer, set on Settings › Invoicing under "Replies to your emails";
+`replyToAddress` resolves it, then the accounts email (which every invoice already prints as
+"Send Remittance To"), and only then lets `sendEmail` fall back to the deployment variable. Passed
+by every customer-facing sender — the invoice, the statement (one-off and monthly), the delivery
+confirmation, the overdue chase and the test email, which says where its own reply will land.
+**Staff mail is deliberately left on the deployment default**: an invitation is not the laundry
+writing to a customer. Stored inside the `invoiceProfile` key, so it needed no migration; a
+malformed address is refused on save and skipped at send time, because Resend refuses the whole
+message over a bad header.
+
 **The provider is optional and says so.** With no `RESEND_API_KEY`/`INVOICE_FROM_EMAIL` the app
 runs, Settings › Notifications shows a warning, and every send action reports "no email provider
 is configured" rather than a success that did not happen. **Nothing has ever been sent from this
@@ -2672,6 +2691,12 @@ reports six false gaps.
   `set_records_archived`, `sync_invoice_line_account`, `tenant_members`). That is the 0042 trap
   leaving its usual trace: text typed into `apply_migration` reformatted a little against the file.
   Worth knowing before anybody reads a raw `md5(prosrc)` mismatch as drift.
+
+**`0070_next_number_service_role` was applied on 2026-12-18** (`20261218065224`) through the
+connector, before its code merged (it changes no column the code reads). Pre-flight: the live body
+matched the one 0070 replaces. Proved in a block that ended by raising: the service role drew
+`00415378`, a signed-in non-member was refused 42501, and the invoice sequence still read 15378
+afterwards. `anon` still cannot execute it.
 
 **`0069_fractional_lots` was applied on 2026-12-18** (`20261218061910`) through the connector,
 first attempt, at the owner's instruction; its self-assertions passed. **The code reached `Prod` the same day** (`c992ce9`), after the apply — the safe order: the old form posted whole numbers, which the new column takes.
@@ -4063,6 +4088,35 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
+### 2026-12-18 · Replies go to the laundry, set in Settings › Invoicing
+The owner's request: email goes out from a no-reply address, so a customer replying to an invoice
+reached nobody. **No migration.** §10d has the rule. "Replies go to" on Settings › Invoicing
+stores `invoiceProfile.replyToEmail`; blank uses the accounts email. Every customer-facing sender
+passes it through `sendEmail`'s new `replyTo`, and Settings › Notifications shows where replies
+go, with the test email inviting a reply to prove it. `reply-to.test.ts` covers the rule, the
+stored field, the form/action seam and every sender; the transport test was confirmed to fail
+with the old env-only reply-to restored.
+### 2026-12-18 · Automatic approval could never open a draft: next_number refused the service role
+**769 auto-approved jobs (≈$38k) sat in Awaiting invoice › "Approved, not on a draft"**, the list
+this screen calls normally empty. `autoApproveIfClean` runs on the service-role client and places
+the job through `next_number` when no draft is open; `next_number` guarded only `is_member(t)`,
+which reads `auth.uid()`, so it raised 42501 (PostgREST 403, dozens a day in the edge logs) and the
+placement failed. The failure reason was then dropped from the activity note. **Migration `0070`**
+lets `auth.role() = 'service_role'` through (it already bypasses RLS and names its tenant, §2); a
+signed-in non-member is still refused. `supabase/tests/next_number_service_role.test.sql` pins
+both. The auto-approve note now carries the placement reason when it fails. **The backlog is not
+moved by this change** — it needs "Add them to a draft" on Awaiting invoice once 0070 is live.
+### 2026-12-18 · Xero invoice push: the line read named no constraint and failed for every invoice
+**No app-issued invoice had ever reached Xero.** `pushInvoiceToXero` read the lines with
+`items(xero_item_code, gl_accounts(xero_account_code))`, but `items` has had four FKs to
+`gl_accounts` since 0044 (income, expense, cost of sales, asset). PostgREST refused the query with
+PGRST201, the code destructured only `data`, and the null was reported to the office as *"That
+invoice has no lines, so there is nothing to send."* The account pre-flight masked it until every
+account in use had a Xero code. The item hop now names `items_income_account_id_fkey`, and a failed
+line read is recorded with the database's own code and message instead of "no lines". Two tests in
+`push-mocked.test.ts` pin both. Found while clearing the Xero problems list; the Billing › Xero
+mappings for 4-1702 and the seven unused income accounts were entered on the live tenant the same
+day (data, not code). No migration.
 ### 2026-12-18 · Part lots: 0.5, 1.5, 2.5 lots, priced proportionally
 The client's request: "How many lots?" took whole numbers only. **One migration, `0069`, applied
 live on 2026-12-18 before the merge** (§11). No capability, role or policy change.

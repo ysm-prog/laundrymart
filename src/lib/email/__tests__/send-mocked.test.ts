@@ -75,6 +75,20 @@ describe("sending through a mocked Resend", () => {
     expect(sent.attachments).toEqual([{ filename: "INV00042.pdf", content: MESSAGE.attachments[0]!.content }]);
   });
 
+  it("sends a reply to the laundry's own address in preference to the deployment's", async () => {
+    configure({
+      RESEND_API_KEY: "re_test_key_123", INVOICE_FROM_EMAIL: "noreply@laundry.example",
+      INVOICE_REPLY_TO: "fallback@laundry.example",
+    });
+    mocks.send.mockResolvedValue({ data: { id: "email-2" }, error: null });
+
+    await sendEmail({ ...MESSAGE, replyTo: " office@harbour.example " });
+    expect(mocks.send.mock.calls[0]![0].replyTo).toBe("office@harbour.example");
+
+    await sendEmail({ ...MESSAGE, replyTo: null });
+    expect(mocks.send.mock.calls[1]![0].replyTo).toBe("fallback@laundry.example");
+  });
+
   it("reports the provider's refusal rather than a success", async () => {
     configure({ RESEND_API_KEY: "re_test_key_123", INVOICE_FROM_EMAIL: "invoices@laundry.example" });
     mocks.send.mockResolvedValue({ data: null, error: { message: "Domain not verified" } });
