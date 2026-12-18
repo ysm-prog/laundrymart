@@ -4089,7 +4089,8 @@ live on 2026-12-18 before the merge** (§11). No capability, role or policy chan
   `Prod` never force-pushed. 0069 went on the hosted project first. **CI green on all three jobs for
   both** (run 50242548252 `Prod`, run 50242544131 `Dev`): Verify (117 test files, the build,
   `== PASSED ==` at 06:47:33Z), the DB job (883 `ok <n> - ` assertions, `pgTAP suite passed`, the
-  seed), and Security. **The Vercel production deploy is not confirmable from this session** (§5).
+  seed), and Security. **The Vercel production deploy was confirmed green by the owner in the
+  Vercel dashboard** — a person reading it, not a status this session could read (§5).
   Before trusting it live: take a job in by the lot at 1.5 and check the job page reads $66.00 and
   the draft invoice line reads `1.5 × $44.00`.
 

@@ -14,7 +14,7 @@ write names its tenant.
   setting → $40). `0069_fractional_lots`: `lot_count` integer → unconstrained numeric + trunc check.
 - **0069 applied live 2026-12-18** (`20261218061910`); probe as the Office manager priced the client's
   table exactly, 0.555 refused, no existing booking or price changed. **Merged to Dev and Prod
-  2026-12-18** (`c992ce9`, fast-forwards, CI green on both). Vercel deploy not confirmable here; live
+  2026-12-18** (`c992ce9`, fast-forwards, CI green on both). Vercel deploy confirmed green by the owner; live
   check still to do: a 1.5-lot job should read $66.00 and `1.5 × $44.00` on the draft.
 - 1866 tests, 883 pgTAP across 49 files, verify green, browser-checked on /design-preview.
 
