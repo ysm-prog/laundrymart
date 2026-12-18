@@ -1,7 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import type { Session } from "@/lib/auth/context";
 import { recordAudit } from "@/lib/audit";
-import { parseInvoiceProfile } from "@/lib/domain/invoice-profile";
+import { parseInvoiceProfile, replyToAddress } from "@/lib/domain/invoice-profile";
 import { arTrustedFrom } from "@/lib/domain/receivables";
 import {
   OPEN_INVOICE_STATUSES, buildStatement, statementHasContent,
@@ -222,6 +222,7 @@ export async function deliverStatement(
     attachments: [{
       filename: statementFileName(data.customer.customer_number, data.statement.asAt), content: pdf,
     }],
+    replyTo: replyToAddress(data.tenant.profile),
   });
   const facts = {
     recipient, total: data.statement.total, invoices: data.statement.rows.length,

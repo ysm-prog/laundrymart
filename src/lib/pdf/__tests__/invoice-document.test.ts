@@ -8,7 +8,7 @@ const data: InvoicePdfData = {
     name: "Harbour Linen Co", abn: "51824753556", gstRate: 0.1,
     profile: {
       addressLines: ["1 Mill Road", "Adelaide SA 5000"], phone: null, email: null, website: null,
-      bankAccountName: "Harbour Linen Co", bsb: "062-000", accountNumber: "12345678", logoPath: null,
+      bankAccountName: "Harbour Linen Co", bsb: "062-000", accountNumber: "12345678", logoPath: null, replyToEmail: null,
     },
   },
   customer: {

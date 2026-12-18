@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeSupabase, filteredOn, type FakeQuery } from "@/test-support/fake-supabase";
+import { fakeSupabase, filteredOn, type FakeQuery, type TableHandler } from "@/test-support/fake-supabase";
 
 /**
  * The Xero invoice push, driven end to end with Xero mocked out (Darshan's
@@ -41,7 +41,7 @@ const INVOICE = "20000000-0000-4000-8000-000000000002";
 
 type InvoiceOverrides = Partial<{ status: string; source: string; xero_invoice_id: string | null }>;
 
-function database(overrides: InvoiceOverrides = {}) {
+function database(overrides: InvoiceOverrides = {}, lines?: TableHandler) {
   return fakeSupabase({
     invoices: (query: FakeQuery) => query.op === "select" ? [{
       id: INVOICE, tenant_id: TENANT, status: "issued", source: "app",
@@ -67,6 +67,7 @@ function database(overrides: InvoiceOverrides = {}) {
       { description: "Delivery", quantity: 1, unit_price: 5, taxable: false,
         items: null, gl_accounts: null },
     ],
+    ...(lines ? { invoice_lines: lines } : {}),
   });
 }
 
@@ -184,6 +185,23 @@ describe("the reasons nothing is sent", () => {
     expect(outcome).toMatchObject({ ok: false, skipped: true });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(db.writes("invoices")).toHaveLength(0);
+  });
+
+  it("names the item's income-account FK, because items has four to gl_accounts (PGRST201)", async () => {
+    const db = database();
+    await pushInvoiceToXero(db.client as SupabaseClient, INVOICE, TENANT);
+    const linesRead = db.queries.find((q) => q.table === "invoice_lines" && q.op === "select");
+    expect(linesRead?.columns).toContain("items(xero_item_code, gl_accounts!items_income_account_id_fkey(");
+  });
+
+  it("reports a failed line read as a read failure, not as an invoice with no lines", async () => {
+    const db = database({}, () => ({ data: null, error: { code: "PGRST201", message: "more than one relationship" } }));
+    const outcome = await pushInvoiceToXero(db.client as SupabaseClient, INVOICE, TENANT);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(outcome).toMatchObject({ ok: false });
+    const recorded = db.writes("invoices").at(-1)!.values as { xero_push_error: string };
+    expect(recorded.xero_push_error).toMatch(/could not be read \(PGRST201\)/);
+    expect(recorded.xero_push_error).not.toMatch(/no lines/);
   });
 
   it("holds the push while an account in use has no Xero code, and says so on the invoice", async () => {

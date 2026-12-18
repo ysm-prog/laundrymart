@@ -8,7 +8,8 @@ import { recordAudit } from "@/lib/audit";
 import { AUTOMATION_KEYS } from "@/lib/domain/automation";
 import { describeDbError, done, fail, firstIssue, toObject } from "@/lib/actions";
 import {
-  normaliseAbn, normaliseBsb, normaliseWebsite, parseInvoiceProfile, type InvoiceProfile,
+  looksLikeEmail, normaliseAbn, normaliseBsb, normaliseWebsite, parseInvoiceProfile,
+  type InvoiceProfile,
 } from "@/lib/domain/invoice-profile";
 import { isValidAbn } from "@/lib/domain/abn";
 import { BRANDING_BUCKET, isTenantLogoPath, logoObjectPath, logoRefusal } from "@/lib/branding";
@@ -20,7 +21,7 @@ const line = z.string().trim().max(200).optional().default("");
 
 const schema = z.object({
   abn: line, address_1: line, address_2: line, address_3: line,
-  phone: line, email: line, website: line,
+  phone: line, email: line, website: line, reply_to_email: line,
   bank_account_name: line, bsb: line, account_number: line,
 });
 
@@ -76,6 +77,12 @@ export async function saveInvoiceProfile(formData: FormData): Promise<void> {
     return fail(BACK, "That website does not look like an address — type it the way it reads, like adelaidetowelservice.com.au.");
   }
 
+  // A reply-to address is an email header, and a malformed one makes the mail
+  // provider refuse the whole message — so it is checked here, not at send time.
+  if (d.reply_to_email && !looksLikeEmail(d.reply_to_email)) {
+    return fail(BACK, "That reply-to address does not look like an email address — it should read like accounts@yourbusiness.com.au.");
+  }
+
   const supabase = await createClient();
   const { error: abnError } = await supabase.rpc("save_tenant_abn", { t: session.tenantId, p_abn: abn });
   if (abnError) return fail(BACK, describeDbError(abnError));
@@ -87,6 +94,7 @@ export async function saveInvoiceProfile(formData: FormData): Promise<void> {
     bankAccountName: d.bank_account_name || null, bsb, accountNumber: accountNumber || null,
     // Uploaded on its own form below; a save of the text fields keeps it.
     logoPath: existing.logoPath,
+    replyToEmail: d.reply_to_email || null,
   };
   const { error } = await writeProfile(supabase, session.tenantId, profile);
   if (error) return fail(BACK, describeDbError(error));
@@ -94,7 +102,10 @@ export async function saveInvoiceProfile(formData: FormData): Promise<void> {
   await recordAudit(session, {
     entity: "tenant_settings", entityId: session.tenantId, action: "update",
     summary: "invoice details updated",
-    metadata: { abn_set: Boolean(abn), address_lines: profile.addressLines.length, bank_set: bankParts === 3 },
+    metadata: {
+      abn_set: Boolean(abn), address_lines: profile.addressLines.length, bank_set: bankParts === 3,
+      reply_to: profile.replyToEmail, previous_reply_to: existing.replyToEmail,
+    },
   });
   revalidatePath(BACK);
   return done(BACK, "Invoice details saved. They print on every invoice from now on.");
