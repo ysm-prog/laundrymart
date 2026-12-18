@@ -2674,8 +2674,7 @@ reports six false gaps.
   Worth knowing before anybody reads a raw `md5(prosrc)` mismatch as drift.
 
 **`0069_fractional_lots` was applied on 2026-12-18** (`20261218061910`) through the connector,
-first attempt, at the owner's instruction; its self-assertions passed. **The code is not on `Prod`
-yet**, which is the safe order: the old form still posts whole numbers, which the new column takes.
+first attempt, at the owner's instruction; its self-assertions passed. **The code reached `Prod` the same day** (`c992ce9`), after the apply — the safe order: the old form posted whole numbers, which the new column takes.
 Pre-flight: `lot_count` was `integer` with the old `>= 1` check, the live `sync_lot_booking_price`
 body hashed `dc87cea1…`, the same as a local build, and there were 889 jobs, 596 of them lot
 bookings (1–103 lots, all whole) with 596 price rows totalling $50,952.00 incl. GST. Afterwards:
@@ -4085,9 +4084,14 @@ live on 2026-12-18 before the merge** (§11). No capability, role or policy chan
   a browser on `/design-preview` at 390/1440: every row of the client's table, 0.555 and 0 refused in
   words, the steppers, native validity of 1.5, 0 console errors, 0 overflow.
 - **0069 is live and proved at the database level** (§11): as the Office manager, 0.5/1.5/2.5/3.5
-  lots priced exactly to the client's table and 0.555 was refused. **The form is not on `Prod`
-  yet.** Before trusting it there: take a job in by the lot at 1.5 and check the job page reads $66.00 and the draft invoice line
-  reads `1.5 × $44.00`.
+  lots priced exactly to the client's table and 0.555 was refused.
+- **Merged to `Dev` and `Prod` on 2026-12-18** (`c992ce9`), both clean fast-forwards from `a047e93`;
+  `Prod` never force-pushed. 0069 went on the hosted project first. **CI green on all three jobs for
+  both** (run 50242548252 `Prod`, run 50242544131 `Dev`): Verify (117 test files, the build,
+  `== PASSED ==` at 06:47:33Z), the DB job (883 `ok <n> - ` assertions, `pgTAP suite passed`, the
+  seed), and Security. **The Vercel production deploy is not confirmable from this session** (§5).
+  Before trusting it live: take a job in by the lot at 1.5 and check the job page reads $66.00 and
+  the draft invoice line reads `1.5 × $44.00`.
 
 ### 2026-12-03 · Rate cards to the client's specification, and Create Job & Add Another
 The client's requirements note, reviewed first (`docs/REQUIREMENTS-RATE-CARDS-AND-MULTI-JOB.md`
