@@ -12,8 +12,9 @@ write names its tenant.
 ## Latest: part lots (2026-12-18)
 - Lots accept up to two decimals (0.5, 1.5, 0.25); priced `count × unit` (card lot price → laundry
   setting → $40). `0069_fractional_lots`: `lot_count` integer → unconstrained numeric + trunc check.
-- **0069 NOT applied live.** Live integer column cannot hold 1.5 (refused via the app; SQL
-  rounds), so it must go on before the code reaches Prod. Branch `claude/eloquent-mccarthy-vl2koq`, not merged.
+- **0069 applied live 2026-12-18** (`20261218061910`); probe as the Office manager priced the client's
+  table exactly, 0.555 refused, no existing booking or price changed. **Code not merged**: branch
+  `claude/eloquent-mccarthy-vl2koq`; the form only reaches ats.coreit.com.au once merged to Prod.
 - 1866 tests, 883 pgTAP across 49 files, verify green, browser-checked on /design-preview.
 
 ## Previously: rate cards to the client's spec + Create Job & Add Another (2026-12-03)

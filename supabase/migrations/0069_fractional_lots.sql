@@ -24,8 +24,10 @@
 --     re-created here — re-creating it from an older ancestor is the trap this
 --     schema has recorded three times. The rate card's lot price and the
 --     laundry's lot price setting both still decide the unit price.
---   * **Every existing row.** An integer converts to numeric exactly; 38 jobs
---     on the live project, all `standard` or a whole lot count, read the same.
+--   * **Every existing row.** An integer converts to numeric exactly; on the
+--     live project 889 jobs, 596 of them lot bookings of 1 to 103 lots, read the
+--     same, and their stored prices are not recomputed (the trigger is not
+--     attached while the column is rewritten, and a rewrite fires no trigger).
 --   * The invoice and charge tables already hold `numeric(12,2)` quantities, so
 --     a 1.5-lot charge and its invoice line need nothing.
 --

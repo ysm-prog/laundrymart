@@ -1621,7 +1621,7 @@ produce on demand.
   itself is **not** re-created, so 0068's body stands. Every existing count converts exactly.
   Adds no table, function, policy or capability. Four self-assertions.
   `fractional_lots.test.sql` (17), including the client's whole table and a rate card's lot price.
-  **NOT yet applied to the hosted project** (§11).
+  **Applied 2026-12-18** (`20261218061910`) through the connector (§11).
 - `0068_rate_cards` — **named price lists, assigned to as many customers as they fit.**
   `rate_cards` (`code` from `assign_rate_card_code()` / `number_sequences` kind `rate_card`,
   name unique per laundry ignoring case and spaces, `description`, `is_active`,
@@ -2673,9 +2673,20 @@ reports six false gaps.
   leaving its usual trace: text typed into `apply_migration` reformatted a little against the file.
   Worth knowing before anybody reads a raw `md5(prosrc)` mismatch as drift.
 
-**`0069_fractional_lots` is NOT applied yet** (2026-12-18). It must go on **before** the code
-reaches `Prod`: until it does, the live `integer` column cannot hold 1.5 — a save through the
-app is refused, and a SQL insert of 0.5 is silently stored as 1 (proved locally). Additive and widening — every existing count converts exactly.
+**`0069_fractional_lots` was applied on 2026-12-18** (`20261218061910`) through the connector,
+first attempt, at the owner's instruction; its self-assertions passed. **The code is not on `Prod`
+yet**, which is the safe order: the old form still posts whole numbers, which the new column takes.
+Pre-flight: `lot_count` was `integer` with the old `>= 1` check, the live `sync_lot_booking_price`
+body hashed `dc87cea1…`, the same as a local build, and there were 889 jobs, 596 of them lot
+bookings (1–103 lots, all whole) with 596 price rows totalling $50,952.00 incl. GST. Afterwards:
+the column is `numeric`, the check carries `trunc`, the trigger is re-created once on the same
+function (hash unchanged, not callable by `authenticated`), and the counts, the range and the
+$50,952.00 are unchanged, with no price row touched since before the apply. Proved as the shared
+Office manager in a block that ended by raising: 0.5, 1.5, 2.5 and 3.5 lots read $22.00, $66.00,
+$110.00 and $154.00 at $40.00 (**1 row** each), editing 3.5 → 1 read $44.00, and 0.555 was refused
+(23514). Nothing survived. Advisors unchanged (32 definer helpers + leaked-password); 0 `anon`
+grants; 0 tables without RLS. No laundry lot price and no card lot price is saved, so live lots
+still price at the $40.00 default.
 
 **`0068_rate_cards` was applied on 2026-12-03** (`20261203060843`) through the connector, first
 attempt; its self-assertions passed. Pre-flight: both tables absent, the live
@@ -4054,8 +4065,8 @@ invoice goes, because this app has no counter-cash concept.
 
 ## 18. Changelog
 ### 2026-12-18 · Part lots: 0.5, 1.5, 2.5 lots, priced proportionally
-The client's request: "How many lots?" took whole numbers only. **One migration, `0069`, NOT yet
-applied** (§11). No capability, role or policy change.
+The client's request: "How many lots?" took whole numbers only. **One migration, `0069`, applied
+live on 2026-12-18 before the merge** (§11). No capability, role or policy change.
 - **The form** takes a decimal (`step="any"`, `inputMode="decimal"`), the −/+ buttons move half a
   lot and never below half a lot, a hint says part lots are fine, and the live total recalculates
   as it is typed — 0.5 lots reads `$20.00 / $2.00 / $22.00`. `readLotCount` accepts more than 0, at
@@ -4073,8 +4084,9 @@ applied** (§11). No capability, role or policy change.
   fresh Postgres 16, **883 pgTAP assertions across 49 files**, 0 failing, the seed on top. Driven in
   a browser on `/design-preview` at 390/1440: every row of the client's table, 0.555 and 0 refused in
   words, the steppers, native validity of 1.5, 0 console errors, 0 overflow.
-- **Not verified behind the auth gate, and 0069 is not live.** Before trusting it: apply 0069, then
-  take a job in by the lot at 1.5 and check the job page reads $66.00 and the draft invoice line
+- **0069 is live and proved at the database level** (§11): as the Office manager, 0.5/1.5/2.5/3.5
+  lots priced exactly to the client's table and 0.555 was refused. **The form is not on `Prod`
+  yet.** Before trusting it there: take a job in by the lot at 1.5 and check the job page reads $66.00 and the draft invoice line
   reads `1.5 × $44.00`.
 
 ### 2026-12-03 · Rate cards to the client's specification, and Create Job & Add Another
