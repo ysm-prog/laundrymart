@@ -4032,6 +4032,16 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
+### 2026-12-18 · Automatic approval could never open a draft: next_number refused the service role
+**769 auto-approved jobs (≈$38k) sat in Awaiting invoice › "Approved, not on a draft"**, the list
+this screen calls normally empty. `autoApproveIfClean` runs on the service-role client and places
+the job through `next_number` when no draft is open; `next_number` guarded only `is_member(t)`,
+which reads `auth.uid()`, so it raised 42501 (PostgREST 403, dozens a day in the edge logs) and the
+placement failed. The failure reason was then dropped from the activity note. **Migration `0069`**
+lets `auth.role() = 'service_role'` through (it already bypasses RLS and names its tenant, §2); a
+signed-in non-member is still refused. `supabase/tests/next_number_service_role.test.sql` pins
+both. The auto-approve note now carries the placement reason when it fails. **The backlog is not
+moved by this change** — it needs "Add them to a draft" on Awaiting invoice once 0069 is live.
 ### 2026-12-03 · Rate cards to the client's specification, and Create Job & Add Another
 The client's requirements note, reviewed first (`docs/REQUIREMENTS-RATE-CARDS-AND-MULTI-JOB.md`
 — decisions §1, plan §2) and then built. **One migration, `0068`, applied live before the merge**

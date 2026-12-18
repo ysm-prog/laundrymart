@@ -98,9 +98,12 @@ export async function autoApproveIfClean(
       activity_type: "status_changed",
       previous: { billing_status: "awaiting_review" },
       next: { billing_status: "approved", automatic: true, invoice: placed?.invoiceNumber ?? null },
+      // A failed placement is said, with its reason. It used to be dropped, and
+      // 769 jobs sat approved-on-no-invoice with nothing on any of them saying why.
       note: placed
         ? `Auto-approved: every line came from a rate card or the price list. On draft ${placed.invoiceNumber}.`
-        : "Auto-approved: every line came from a rate card or the price list.",
+        : "Auto-approved: every line came from a rate card or the price list. "
+          + `Not placed on a draft: ${approved.placement.kind === "failed" ? approved.placement.reason : "unknown"}.`,
     });
 
     let issued = false;
