@@ -468,7 +468,7 @@ export default async function JobDetailPage({
       {order.booking_type === "lot" ? (
         <Card title="Laundry" description="Booked by the lot.">
           <LotBookingDetails orderId={order.id} tenantId={session.tenantId}
-                             lots={order.lot_count ?? 0} notes={order.lot_notes ?? null}
+                             lots={Number(order.lot_count ?? 0)} notes={order.lot_notes ?? null}
                              showPrice={can(session.role, "pricing.read")} />
         </Card>
       ) : (

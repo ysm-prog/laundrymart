@@ -649,7 +649,8 @@ export type LaundryOrder = {
    * `laundry_order_lot_prices`, which only a pricing role can read.
    */
   booking_type?: "standard" | "lot" | string;
-  lot_count?: number | null;
+  /** More than 0, up to two decimal places — half lots since 0069. PostgREST may return it as a string. */
+  lot_count?: number | string | null;
   lot_notes?: string | null;
 };
 

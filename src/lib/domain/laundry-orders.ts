@@ -779,12 +779,15 @@ export function describeItem(item: OrderItemInput, label?: string | null): strin
 export function summariseItems(
   items: readonly OrderItemInput[],
   limit = 2,
-  options: { ownership?: boolean; lotCount?: number | null } = {},
+  options: { ownership?: boolean; lotCount?: number | string | null } = {},
 ): string {
   // A job booked by the lot (0066) has no rows to summarise; its count is the
   // whole of what it says about the laundry.
-  if (options.lotCount && options.lotCount > 0) {
-    return `${options.lotCount.toLocaleString("en-AU")} ${options.lotCount === 1 ? "lot" : "lots"}`;
+  // Part lots (0069) read "1.5 lots"; Number() because a numeric column may
+  // come back from PostgREST as a string.
+  const lotCount = Number(options.lotCount ?? 0);
+  if (lotCount > 0) {
+    return `${lotCount.toLocaleString("en-AU", { maximumFractionDigits: 2 })} ${lotCount === 1 ? "lot" : "lots"}`;
   }
   if (items.length === 0) return "No items";
   const shown = items.slice(0, limit)

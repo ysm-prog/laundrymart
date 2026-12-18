@@ -115,9 +115,10 @@ export function carryAnswers(path: string, answers: CarriedAnswers): string {
     query.set("booking", "lot");
     // Carried as typed — a save refused for "0" lots comes back saying 0, so the
     // box the toast talks about holds the value it talks about — but only while
-    // it is a short run of digits, so the URL never carries anything else.
-    const lots = answers.lots?.trim();
-    if (lots && /^\d{1,4}$/.test(lots)) query.set("lots", lots);
+    // it is a short number (part lots included, 0069), so the URL never carries
+    // anything else.
+    const lots = carriedLots(answers.lots?.trim());
+    if (lots) query.set("lots", lots);
     const notes = answers.lotNotes?.trim();
     if (notes) query.set("lotnotes", notes.slice(0, MAX_CARRIED_LOT_NOTES));
   }
@@ -182,9 +183,13 @@ export function carriedBooking(value: string | null | undefined): "standard" | "
   return value === "lot" || value === "standard" ? value : undefined;
 }
 
-/** `?lots=` read back: up to four digits, or no answer at all. */
+/**
+ * `?lots=` read back: up to four digits with up to four decimals (a refused
+ * "0.555" comes back as typed, so the box shows what the toast is about), or
+ * no answer at all.
+ */
 export function carriedLots(value: string | null | undefined): string | undefined {
-  return value && /^\d{1,4}$/.test(value) ? value : undefined;
+  return value && /^\d{1,4}(\.\d{1,4})?$/.test(value) ? value : undefined;
 }
 
 /** A carried uuid (`?collector=`) read back, or nothing. */

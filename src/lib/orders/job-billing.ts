@@ -240,7 +240,7 @@ export async function loadLotBooking(
     .select("booking_type, lot_count, lot_notes")
     .eq("tenant_id", tenantId)
     .eq("id", orderId)
-    .maybeSingle<{ booking_type: string | null; lot_count: number | null; lot_notes: string | null }>();
+    .maybeSingle<{ booking_type: string | null; lot_count: number | string | null; lot_notes: string | null }>();
   if (!job || job.booking_type !== "lot" || !job.lot_count) return null;
   const { data: price } = await supabase
     .from("laundry_order_lot_prices")
@@ -248,7 +248,7 @@ export async function loadLotBooking(
     .eq("tenant_id", tenantId)
     .eq("order_id", orderId)
     .maybeSingle<StoredLotPrice>();
-  return { lots: job.lot_count, notes: job.lot_notes, price: price ?? null };
+  return { lots: Number(job.lot_count), notes: job.lot_notes, price: price ?? null };
 }
 
 /**

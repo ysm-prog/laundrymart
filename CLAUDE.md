@@ -677,7 +677,8 @@ key remains the way to reset or re-assert them through the Auth API, but nothing
 - **A job may be booked by the lot instead of item by item** (0066, the client's request of
   2026-11-27). The job form's **Laundry by Lot** switch (off by default, on both creation routes —
   Customer laundry › New and a customer's Take laundry, which are one form) replaces the item rows
-  with **Number of Lots** (a positive whole number, 1–9,999) and **Item Notes**. Stored on the job
+  with **Number of Lots** (more than 0, at most 9,999, **up to two decimal places** since 0069 —
+  0.5, 1.5 and 0.25 are bookable, a third decimal is refused rather than rounded) and **Item Notes**. Stored on the job
   as `booking_type = 'lot'`, `lot_count`, `lot_notes`; a check constraint keeps a job one or the
   other. **The price is not on the job**: `laundry_order_lot_prices` holds the unit price excl. GST,
   the GST rate and the three totals, readable through `can_read_pricing()` only, and written by the
@@ -690,6 +691,10 @@ key remains the way to reset or re-assert them through the Auth API, but nothing
   Per Lot**, quantity = lots, at the GST-inclusive unit price ($44.00) — a line amount is inclusive
   (0043), so 10 lots invoice as `10 × $44.00 = $440.00, includes GST $40.00`. `per_lot` counts as a
   rate for automatic approval and merges across jobs on a monthly draft. A lot job has no item rows.
+  **Part lots are priced proportionally** (0069, 2026-12-18): 1.5 lots at $40.00 is $60.00 + $6.00
+  GST = $66.00, on the invoice `1.5 × $44.00 = $66.00`. The trigger already computed
+  `round(count × unit, 2)` in numeric, so only the column and its check changed; the form's −/+
+  step half a lot (`stepLots`).
 - **In the simplified workflow a new job is finished as it is saved** (0065, change request 3,
   2026-11-23). `settings.operations.workflow` — `simplified` (the default, and what an absent key
   means in both the app and the database) or `full`, on Settings › How you work. Simplified:
@@ -1605,6 +1610,18 @@ produce on demand.
   - Adds no table, column or function; changes no row. Eight self-assertions.
     `board_and_people_write.test.sql` (18), which fails 12 on a database without 0064.
     **Applied 2026-11-19** (§11).
+- `0069_fractional_lots` — **a lot booking may be part of a lot.** `laundry_orders.lot_count`
+  `integer` → **unconstrained `numeric`** and `chk_laundry_orders_booking_type` rebuilt to
+  `0 < lot_count <= 9999 and lot_count = trunc(lot_count, 2)`. Unconstrained rather than
+  `numeric(8,2)` because a typmod silently rounds 0.555 to 0.56, and the ask was "without rounding":
+  the scale is a check, so it is refused out loud. **The integer column was itself rounding** — an
+  insert of 0.5 into 0066's `integer` stored **1**, silently, which the new proof shows by failing 9
+  of 17 without 0069. The price trigger is dropped and re-created around the alter (Postgres refuses
+  to change the type of a column named in a trigger's `UPDATE OF` list); `sync_lot_booking_price`
+  itself is **not** re-created, so 0068's body stands. Every existing count converts exactly.
+  Adds no table, function, policy or capability. Four self-assertions.
+  `fractional_lots.test.sql` (17), including the client's whole table and a rate card's lot price.
+  **NOT yet applied to the hosted project** (§11).
 - `0068_rate_cards` — **named price lists, assigned to as many customers as they fit.**
   `rate_cards` (`code` from `assign_rate_card_code()` / `number_sequences` kind `rate_card`,
   name unique per laundry ignoring case and spaces, `description`, `is_active`,
@@ -1937,7 +1954,7 @@ Proofs in `supabase/tests/`: `rls_isolation`, `rls_coverage`, `driver_scope`,
 `invoice_money_guards`, `invoice_issue_guard`, `billing_flow_guards`, `flow_runs_itself`,
 `operations_settings`, `billing_write_policies`, `hot_foreign_key_indexes`, `reopen_job_charges`,
 `invoice_sms`, `invoice_history_import`, `board_and_people_write`, `simplified_workflow`,
-`laundry_by_lot`, `lot_price_setting`, `rate_cards` (**866 assertions** across 48 files).
+`laundry_by_lot`, `lot_price_setting`, `rate_cards`, `fractional_lots` (**883 assertions** across 49 files).
 
 **Count assertions, not lines starting with `ok`.** pgTAP's function is literally named `ok`, so
 psql prints a centred `ok` **column header** above each result — and `grep -c '^\s*ok '` counts
@@ -2655,6 +2672,10 @@ reports six false gaps.
   `set_records_archived`, `sync_invoice_line_account`, `tenant_members`). That is the 0042 trap
   leaving its usual trace: text typed into `apply_migration` reformatted a little against the file.
   Worth knowing before anybody reads a raw `md5(prosrc)` mismatch as drift.
+
+**`0069_fractional_lots` is NOT applied yet** (2026-12-18). It must go on **before** the code
+reaches `Prod`: until it does, the live `integer` column cannot hold 1.5 — a save through the
+app is refused, and a SQL insert of 0.5 is silently stored as 1 (proved locally). Additive and widening — every existing count converts exactly.
 
 **`0068_rate_cards` was applied on 2026-12-03** (`20261203060843`) through the connector, first
 attempt; its self-assertions passed. Pre-flight: both tables absent, the live
@@ -4032,6 +4053,30 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
+### 2026-12-18 · Part lots: 0.5, 1.5, 2.5 lots, priced proportionally
+The client's request: "How many lots?" took whole numbers only. **One migration, `0069`, NOT yet
+applied** (§11). No capability, role or policy change.
+- **The form** takes a decimal (`step="any"`, `inputMode="decimal"`), the −/+ buttons move half a
+  lot and never below half a lot, a hint says part lots are fine, and the live total recalculates
+  as it is typed — 0.5 lots reads `$20.00 / $2.00 / $22.00`. `readLotCount` accepts more than 0, at
+  most 9,999, up to two decimals, and refuses a third ("up to two decimal places, like 1.5 or 0.25")
+  rather than rounding it. Create and edit are one form, so both take part lots.
+- **The price** is unchanged in shape: the unit price is still the customer's rate card lot price,
+  else the laundry's lot price setting, else $40.00, fixed on the day of booking; the totals are
+  `count × unit`. The invoice line carries the fractional quantity (`numeric(12,2)` already), and a
+  half lot and a lot and a half merge into one 2-lot line on a monthly draft.
+- **Displays** — job page, docket, All jobs, a customer's jobs, My Runs, the take-another summary —
+  read "1.5 lots" through `describeLots`/`summariseItems`, which now accept a string as well,
+  since PostgREST may return a `numeric` either way. No report or export reads `lot_count`.
+- Checks: 1866 tests across 117 files (the client's table and the rules in
+  `lot-booking.test.ts`; reverting `readLotCount` fails 10), `verify` green; all 69 migrations on a
+  fresh Postgres 16, **883 pgTAP assertions across 49 files**, 0 failing, the seed on top. Driven in
+  a browser on `/design-preview` at 390/1440: every row of the client's table, 0.555 and 0 refused in
+  words, the steppers, native validity of 1.5, 0 console errors, 0 overflow.
+- **Not verified behind the auth gate, and 0069 is not live.** Before trusting it: apply 0069, then
+  take a job in by the lot at 1.5 and check the job page reads $66.00 and the draft invoice line
+  reads `1.5 × $44.00`.
+
 ### 2026-12-03 · Rate cards to the client's specification, and Create Job & Add Another
 The client's requirements note, reviewed first (`docs/REQUIREMENTS-RATE-CARDS-AND-MULTI-JOB.md`
 — decisions §1, plan §2) and then built. **One migration, `0068`, applied live before the merge**

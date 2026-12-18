@@ -9,7 +9,14 @@ where that is genuinely what it is. The multi-tenancy architecture stays: one op
 fact about today's data, not a reason to drop `tenant_id`, RLS, or §23's rule that a read feeding a
 write names its tenant.
 
-## Latest: rate cards to the client's spec + Create Job & Add Another (2026-12-03)
+## Latest: part lots (2026-12-18)
+- Lots accept up to two decimals (0.5, 1.5, 0.25); priced `count × unit` (card lot price → laundry
+  setting → $40). `0069_fractional_lots`: `lot_count` integer → unconstrained numeric + trunc check.
+- **0069 NOT applied live.** Live integer column cannot hold 1.5 (refused via the app; SQL
+  rounds), so it must go on before the code reaches Prod. Branch `claude/eloquent-mccarthy-vl2koq`, not merged.
+- 1866 tests, 883 pgTAP across 49 files, verify green, browser-checked on /design-preview.
+
+## Previously: rate cards to the client's spec + Create Job & Add Another (2026-12-03)
 - `docs/REQUIREMENTS-RATE-CARDS-AND-MULTI-JOB.md` is the spec, decisions and plan. Decisions 7–10
   were Claude's (owner: "go with your recommendations").
 - `0068` **applied live** (`20261203060843`): RC00001 ZZ TEST Demo Laundry rates, RC00002 128 Hair

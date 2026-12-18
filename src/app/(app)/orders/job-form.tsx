@@ -24,7 +24,7 @@ import {
   carriedBooking, carriedDelivery, carriedItems, carriedLots, carriedUuid, carriedVia, carryAnswers,
   TAKE_ANOTHER_FIELD, TAKE_ANOTHER_VALUE,
 } from "./carry";
-import { MAX_LOTS, describeLots, lotPricing, readLotCount } from "@/lib/domain/lot-booking";
+import { MAX_LOTS, describeLots, lotPricing, readLotCount, stepLots } from "@/lib/domain/lot-booking";
 import { customerAnswerUse, dateAnswerApplies, type IntakeTickets } from "./intake-tickets";
 import { money } from "@/lib/format";
 import type { IntakeQuote } from "./intake-actions";
@@ -915,25 +915,28 @@ export function JobForm({
                     Number of Lots <span className="text-danger" aria-hidden>*</span>
                   </label>
                   <div className="flex items-center gap-1">
-                    <button type="button" aria-label="One lot fewer"
-                            onClick={() => setLots((current) => stepQuantity(current, -1))}
+                    <button type="button" aria-label="Half a lot fewer"
+                            onClick={() => setLots((current) => stepLots(current, -1))}
                             className="flex size-11 items-center justify-center rounded-lg border
                                        border-control-border bg-surface transition hover:bg-surface-muted">
                       <Minus className="size-4" aria-hidden />
                     </button>
                     <input id="lot_count" name="lot_count" required
                            className={cx(CONTROL, "w-24 text-center sm:w-28")}
-                           type="number" min={1} max={MAX_LOTS} step={1} inputMode="numeric"
-                           aria-describedby="lot_count-price"
+                           type="number" min={0.01} max={MAX_LOTS} step="any" inputMode="decimal"
+                           aria-describedby="lot_count-hint lot_count-price"
                            aria-invalid={lots.trim() !== "" && !lotCount.ok ? true : undefined}
                            value={lots} onChange={(event) => setLots(event.target.value)} />
-                    <button type="button" aria-label="One lot more"
-                            onClick={() => setLots((current) => stepQuantity(current, 1))}
+                    <button type="button" aria-label="Half a lot more"
+                            onClick={() => setLots((current) => stepLots(current, 1))}
                             className="flex size-11 items-center justify-center rounded-lg border
                                        border-control-border bg-surface transition hover:bg-surface-muted">
                       <Plus className="size-4" aria-hidden />
                     </button>
                   </div>
+                  <p id="lot_count-hint" className="text-xs text-muted-foreground">
+                    Part lots are fine, like 0.5 or 1.5.
+                  </p>
                 </div>
                 <div id="lot_count-price" className="self-end text-sm" aria-live="polite">
                   {lots.trim() !== "" && !lotCount.ok ? (

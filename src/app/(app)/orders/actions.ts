@@ -146,7 +146,7 @@ function crossFieldProblem(
 ): string | null {
   // A lot booking (0066) carries no laundry rows, so none of the item rules
   // apply — not the item code, not the count, not Rental or Own. Its own rule,
-  // a positive whole number of lots, was settled by `readBookingForm`.
+  // more than zero lots to at most two decimal places, was settled by `readBookingForm`.
   if (booking.type === "standard") {
     if (items.length === 0) return "Please add at least one laundry item.";
     for (const [index, item] of items.entries()) {

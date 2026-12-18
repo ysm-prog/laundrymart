@@ -13,6 +13,7 @@ import { JobForm } from "../job-form";
 import { loadIntakeDefaults, quoteIntake } from "../intake-actions";
 import { intakeDefaultsFor } from "@/lib/orders/intake";
 import { loadStandardLotPrice } from "@/lib/orders/lot-price";
+import { describeLots } from "@/lib/domain/lot-booking";
 import { carriedMade } from "../carry";
 
 export const metadata = { title: "New job" };
@@ -165,7 +166,7 @@ export default async function NewJobPage({
                     {job.order_number}
                   </Link>
                   {job.booking_type === "lot" && job.lot_count
-                    ? <span className="text-muted-foreground"> · {counted(job.lot_count, "lot")}</span> : null}
+                    ? <span className="text-muted-foreground"> · {describeLots(job.lot_count)}</span> : null}
                 </li>
               ))}
             </ul>

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   LOT_LINE_DESCRIPTION, LOT_PRICING_MODEL, MAX_LOTS, STANDARD_LOT_PRICE_EX_GST,
-  bookingColumns, describeLots, lotChargeLine, lotPricing, readBookingForm, readLotCount,
+  bookingColumns, describeLots, lotChargeLine, lotPricing, readBookingForm, readLotCount, stepLots,
 } from "@/lib/domain/lot-booking";
 import { consolidateChargeLines, jobInvoiceLines, type ChargeEntry } from "@/lib/domain/invoice-consolidation";
 import { cleanPricingVerdict } from "@/lib/domain/automation";
@@ -56,13 +56,133 @@ describe("readLotCount", () => {
     expect(readLotCount(" 3 ")).toEqual({ ok: true, lots: 3 });
   });
 
-  it.each(["0", "-2", "2.5", "1e3", "abc", "", "   "])("refuses %j", (raw) => {
+  it.each(["0", "0.0", "-2", "-0.5", "1e3", "abc", "1,5", "1.5.5", "", "   ", "."])("refuses %j", (raw) => {
     expect(readLotCount(raw).ok).toBe(false);
   });
 
   it("refuses more than the database accepts", () => {
     expect(readLotCount(String(MAX_LOTS)).ok).toBe(true);
     expect(readLotCount(String(MAX_LOTS + 1)).ok).toBe(false);
+  });
+});
+
+describe("part lots (0069, the client's request of 2026-12-18)", () => {
+  it.each([
+    ["0.5", 0.5], ["1.5", 1.5], ["2.5", 2.5], ["3.5", 3.5], ["0.25", 0.25], [".5", 0.5], ["1.50", 1.5], [" 2.5 ", 2.5],
+  ])("accepts %j as %d lots", (raw, lots) => {
+    expect(readLotCount(raw)).toEqual({ ok: true, lots });
+  });
+
+  it("refuses a third decimal place rather than rounding it", () => {
+    const answer = readLotCount("0.555");
+    expect(answer.ok).toBe(false);
+    if (!answer.ok) expect(answer.error).toMatch(/two decimal places/);
+  });
+
+  it("says what is wrong with a negative count", () => {
+    const answer = readLotCount("-0.5");
+    expect(answer.ok).toBe(false);
+    if (!answer.ok) expect(answer.error).toMatch(/negative/);
+  });
+
+  it.each([
+    [0.5, 20, 2, 22],
+    [1, 40, 4, 44],
+    [1.5, 60, 6, 66],
+    [2, 80, 8, 88],
+    [2.5, 100, 10, 110],
+    [3.5, 140, 14, 154],
+  ])("%d lots: $%d + $%d GST = $%d", (lots, ex, gst, inc) => {
+    const price = lotPricing(lots, STANDARD_LOT_PRICE_EX_GST, 0.1);
+    expect(price.unitPriceExGst).toBe(40);
+    expect(price.totalExGst).toBe(ex);
+    expect(price.gstAmount).toBe(gst);
+    expect(price.totalIncGst).toBe(inc);
+  });
+
+  it("is proportional at a rate card's own lot price too", () => {
+    const price = lotPricing(1.5, 35, 0.1);
+    expect(price.totalExGst).toBe(52.5);
+    expect(price.gstAmount).toBe(5.25);
+    expect(price.totalIncGst).toBe(57.75);
+  });
+
+  it("rounds the money to the cent the way the database does, at an awkward price", () => {
+    // 0.25 × $33.33 = $8.3325 → $8.33; GST $0.83; total $9.16 — round(·, 2) in SQL.
+    const price = lotPricing(0.25, 33.33, 0.1);
+    expect(price.totalExGst).toBe(8.33);
+    expect(price.gstAmount).toBe(0.83);
+    expect(price.totalIncGst).toBe(9.16);
+  });
+
+  it("reads a part-lot booking off the form", () => {
+    expect(readBookingForm({ booking_type: "lot", lot_count: "1.5", lot_notes: "" }))
+      .toEqual({ ok: true, type: "lot", lots: 1.5, notes: null });
+    expect(bookingColumns({ ok: true, type: "lot", lots: 0.5, notes: null }))
+      .toEqual({ booking_type: "lot", lot_count: 0.5, lot_notes: null });
+  });
+
+  it("makes an invoice line for 1.5 lots at the inclusive unit price", () => {
+    const stored = { unit_price_ex_gst: "40.00", gst_rate: "0.1000", total_ex_gst: "60.00", gst_amount: "6.00", total_inc_gst: "66.00" };
+    const line = lotChargeLine(1.5, stored);
+    expect(line.quantity).toBe(1.5);
+    expect(line.unit_price).toBe(44);
+    expect(line.amount).toBe(66);
+    // A numeric count from PostgREST may arrive as a string.
+    expect(lotChargeLine("1.5", stored).quantity).toBe(1.5);
+  });
+
+  it("merges a half lot and a lot and a half into two lots on a monthly draft", () => {
+    const half = { unit_price_ex_gst: "40.00", gst_rate: "0.1000", total_ex_gst: "20.00", gst_amount: "2.00", total_inc_gst: "22.00" };
+    const oneAndHalf = { ...half, total_ex_gst: "60.00", gst_amount: "6.00", total_inc_gst: "66.00" };
+    const entries: ChargeEntry[] = [
+      { job: { id: "a", orderNumber: "LJ00001", date: "2026-12-03" }, charge: lotChargeLine(0.5, half) },
+      { job: { id: "b", orderNumber: "LJ00002", date: "2026-12-10" }, charge: lotChargeLine(1.5, oneAndHalf) },
+    ];
+    const lines = consolidateChargeLines(entries);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.quantity).toBe(2);
+    expect(lines[0]!.amount).toBe(88);
+  });
+
+  it("is described the way the counter says it", () => {
+    expect(describeLots(0.5)).toBe("0.5 lots");
+    expect(describeLots(1.5)).toBe("1.5 lots");
+    expect(describeLots("1")).toBe("1 lot");
+    expect(describeLots("2.50")).toBe("2.5 lots");
+    expect(summariseItems([], 2, { lotCount: 2.5 })).toBe("2.5 lots");
+    expect(summariseItems([], 2, { lotCount: "0.5" })).toBe("0.5 lots");
+  });
+
+  it("steps half a lot at a time and never below half a lot", () => {
+    expect(stepLots("", 1)).toBe("0.5");
+    expect(stepLots("1", 1)).toBe("1.5");
+    expect(stepLots("1.5", -1)).toBe("1");
+    expect(stepLots("0.5", -1)).toBe("0.5");
+    expect(stepLots("0.25", 1)).toBe("0.75");
+    expect(stepLots("abc", -1)).toBe("0.5");
+    expect(stepLots("0.1", 1)).toBe("0.6");
+    expect(stepLots(String(MAX_LOTS), 1)).toBe(String(MAX_LOTS));
+  });
+
+  it("carries a refused part-lot count back as typed", () => {
+    expect(carriedLots("1.5")).toBe("1.5");
+    expect(carriedLots("0.555")).toBe("0.555");
+    const path = carryAnswers("/orders/new", { booking: "lot", lots: "2.5" });
+    expect(new URLSearchParams(path.split("?")[1]).get("lots")).toBe("2.5");
+  });
+
+  it("the form accepts decimals and steps by half a lot", () => {
+    const form = read("src/app/(app)/orders/job-form.tsx");
+    expect(form).toMatch(/name="lot_count"[\s\S]{0,200}step="any"[\s\S]{0,40}inputMode="decimal"/);
+    expect(form).toMatch(/stepLots\(current, -1\)/);
+    expect(form).not.toMatch(/name="lot_count"[\s\S]{0,200}step=\{1\}/);
+  });
+
+  it("the database column is numeric with a two-decimal check (0069)", () => {
+    const sql = read("supabase/migrations/0069_fractional_lots.sql");
+    expect(sql).toMatch(/alter column lot_count type numeric using/);
+    expect(sql).toMatch(/lot_count = trunc\(lot_count, 2\)/);
   });
 });
 
@@ -162,7 +282,7 @@ describe("a refused lot booking comes back as one", () => {
     expect(path).toBe("/orders/x/edit?booking=standard");
   });
 
-  it("never carries anything but digits as the count", () => {
+  it("never carries anything but a short number as the count", () => {
     expect(carryAnswers("/orders/new", { booking: "lot", lots: "<b>" })).toBe("/orders/new?booking=lot");
     expect(carriedLots("12345")).toBeUndefined();
   });

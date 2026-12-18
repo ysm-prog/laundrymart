@@ -15,6 +15,10 @@
  * been saved — pinned to the migration's `standard_lot_price_ex_gst()` by a
  * test, two copies of one number each checked against the other.
  *
+ * Since 0069 a count may be part of a lot — 0.5, 1.5, up to two decimal
+ * places — and the price is proportional: 1.5 lots at $40.00 is $60.00 excl.
+ * GST. Nothing else about the money changed to allow it.
+ *
  * Pure, with no database access, so the rule is reachable from a unit test.
  */
 
@@ -56,8 +60,17 @@ export function readLotPrice(
   return { ok: true, price };
 }
 
-/** The check constraint's ceiling (0066): a lot count is 1 to 9,999. */
+/** The check constraint's ceiling (0066): no more than 9,999 lots. */
 export const MAX_LOTS = 9999;
+
+/**
+ * The finest part of a lot that can be booked (0069): two decimal places, so a
+ * quarter lot is bookable and 0.555 is refused rather than rounded.
+ */
+export const LOT_DECIMALS = 2;
+
+/** What the −/+ buttons beside the count move it by: half a lot (0069). */
+export const LOT_STEP = 0.5;
 
 /** What an invoice line for lots is called. */
 export const LOT_LINE_DESCRIPTION = "Laundry Services – Per Lot";
@@ -98,27 +111,53 @@ export function lotPricing(
 }
 
 /**
- * Read a posted Number of Lots. A positive whole number, or the sentence the
- * person at the counter should read: zero, negative and decimal counts are
- * refused (the database refuses them too, but its message names a constraint).
+ * Read a posted Number of Lots: more than zero, at most `MAX_LOTS`, and at most
+ * two decimal places — 1, 0.5, 2.5 and 0.25 are all bookable (0069). Anything
+ * else comes back as the sentence the person at the counter should read; the
+ * database refuses the same counts, but its message names a constraint. A
+ * third decimal place is refused rather than rounded, because the count is
+ * what the customer is charged for and must be exactly what was typed.
  */
 export function readLotCount(
   raw: unknown,
 ): { ok: true; lots: number } | { ok: false; error: string } {
   const text = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : "";
   if (text === "") return { ok: false, error: "Please enter the number of lots." };
-  if (!/^\d+$/.test(text)) {
-    return { ok: false, error: "The number of lots is a whole number, like 5 — not a decimal or a negative." };
+  if (/^-/.test(text)) return { ok: false, error: "The number of lots cannot be negative." };
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(text)) {
+    return { ok: false, error: "The number of lots is a number, like 5 or 1.5." };
+  }
+  const decimals = text.includes(".") ? text.split(".")[1]!.length : 0;
+  if (decimals > LOT_DECIMALS) {
+    return { ok: false, error: "The number of lots can have up to two decimal places, like 1.5 or 0.25." };
   }
   const lots = Number(text);
-  if (lots < 1) return { ok: false, error: "The number of lots must be at least 1." };
+  if (!(lots > 0)) return { ok: false, error: "The number of lots must be more than 0." };
   if (lots > MAX_LOTS) return { ok: false, error: `The number of lots cannot be more than ${MAX_LOTS.toLocaleString("en-AU")}.` };
   return { ok: true, lots };
 }
 
-/** "10 lots", "1 lot". */
-export function describeLots(lots: number): string {
-  return `${lots.toLocaleString("en-AU")} ${lots === 1 ? "lot" : "lots"}`;
+/**
+ * The −/+ buttons: half a lot at a time, never below half a lot. Worked in
+ * hundredths so 0.1 + 0.2 float drift cannot leave 1.5000000001 in the box. A
+ * box that does not hold a number yet starts from nothing, so + gives 0.5.
+ */
+export function stepLots(value: string, direction: 1 | -1): string {
+  const current = Number(value.trim());
+  const base = Number.isFinite(current) && current > 0 ? Math.round(current * 100) : 0;
+  const step = Math.round(LOT_STEP * 100);
+  const next = Math.min(Math.max(base + direction * step, step), MAX_LOTS * 100);
+  return String(next / 100);
+}
+
+/**
+ * "10 lots", "1 lot", "1.5 lots", "0.5 lots". Takes a string too, because
+ * PostgREST may hand a `numeric` back either way and `"1" === 1` is false.
+ */
+export function describeLots(lots: number | string): string {
+  const count = Number(lots);
+  const shown = count.toLocaleString("en-AU", { maximumFractionDigits: LOT_DECIMALS });
+  return `${shown} ${count === 1 ? "lot" : "lots"}`;
 }
 
 /** The lot price as the database stores it (`laundry_order_lot_prices`). */
@@ -143,14 +182,14 @@ export type StoredLotPrice = {
  * monthly draft, and what tells the automatic approval it came from a standard
  * price rather than an item's list price.
  */
-export function lotChargeLine(lots: number, price: StoredLotPrice, sequence = 1): JobChargeLine {
+export function lotChargeLine(lots: number | string, price: StoredLotPrice, sequence = 1): JobChargeLine {
   const rate = Number(price.gst_rate);
   const unitInc = round2(Number(price.unit_price_ex_gst) * (1 + rate));
   return {
     sequence,
     description: LOT_LINE_DESCRIPTION,
     charge_type: "wash_only",
-    quantity: lots,
+    quantity: Number(lots),
     unit_price: unitInc,
     amount: round2(Number(price.total_inc_gst)),
     taxable: rate > 0,
