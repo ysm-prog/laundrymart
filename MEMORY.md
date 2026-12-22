@@ -10,7 +10,7 @@ fact about today's data, not a reason to drop `tenant_id`, RLS, or §23's rule t
 write names its tenant.
 
 ## Latest: messages auto-close, "Launder Only", fuel levy = Other (2026-12-22)
-- Toast, label and job form only, no migration. On `claude/funny-sagan-xk1nvr`, **not merged yet**. CLAUDE.md §18.
+- Toast, label and job form only, no migration. Merged to Dev and Prod 2026-12-22 on the owner's go-ahead. CLAUDE.md §18.
 
 ## Previously: edit a draft invoice's lines (2026-12-22)
 - `0071_invoice_line_edits` applied live 2026-12-22 (`20261222050855`), then merged to Dev and Prod.
