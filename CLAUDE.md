@@ -1610,6 +1610,14 @@ produce on demand.
   - Adds no table, column or function; changes no row. Eight self-assertions.
     `board_and_people_write.test.sql` (18), which fails 12 on a database without 0064.
     **Applied 2026-11-19** (§11).
+- `0071_invoice_line_edits` — **a draft's lines can be edited, and a rebuild keeps the edit.**
+  `invoice_lines.generated_quantity/_unit_price/_amount` (all null or all set: what an adjusted line
+  was written with), `save_invoice_line_edits()` (a set of edits plus the re-total in one transaction,
+  refused whole if any line moved since the page was read) and `replace_job_invoice_lines()`
+  (`rebuildJobLines`' swap, refused if the adjustments the caller read are no longer the ones there).
+  Both SECURITY INVOKER, off `anon`. Adds no table or policy; changes no row. Four self-assertions.
+  `invoice_line_edits.test.sql` (24). **NOT yet applied live**; it must go on before the code, which
+  calls both functions and selects the columns.
 - `0070_next_number_service_role` — **automatic approval can open a draft.** `next_number` lets
   `auth.role() = 'service_role'` through beside `is_member(t)`; the rest of the body is unchanged.
   Auto-approve runs on the service-role client, which has no `auth.uid()`, so every draft it needed
@@ -1960,7 +1968,8 @@ Proofs in `supabase/tests/`: `rls_isolation`, `rls_coverage`, `driver_scope`,
 `invoice_money_guards`, `invoice_issue_guard`, `billing_flow_guards`, `flow_runs_itself`,
 `operations_settings`, `billing_write_policies`, `hot_foreign_key_indexes`, `reopen_job_charges`,
 `invoice_sms`, `invoice_history_import`, `board_and_people_write`, `simplified_workflow`,
-`laundry_by_lot`, `lot_price_setting`, `rate_cards`, `fractional_lots`, `next_number_service_role` (**886 assertions** across 50 files).
+`laundry_by_lot`, `lot_price_setting`, `rate_cards`, `fractional_lots`, `next_number_service_role`,
+`invoice_line_edits` (**910 assertions** across 51 files).
 
 **Count assertions, not lines starting with `ok`.** pgTAP's function is literally named `ok`, so
 psql prints a centred `ok` **column header** above each result — and `grep -c '^\s*ok '` counts
@@ -4056,18 +4065,15 @@ invoice goes, because this app has no counter-cash concept.
     confirmed to fail with the string flipped back.
   - **Nothing was mis-posted.** This deployment has no `XERO_CLIENT_ID`, holds **0**
     `xero_connections` rows and has never pushed an invoice, so the window closed before it opened.
-- **Two gaps in the same payload are known and deliberately still open**, because both need a
+- **One gap in the same payload is known and deliberately still open**, because it needs a
   decision this session cannot make and neither can be tried against a real Xero from here:
   - **Freight is not sent at all.** `invoices.freight_amount`/`freight_tax_code` (0043) are not in
     `PayloadInvoice`, so an invoice carrying freight would push short by that amount. Inert today —
     nothing in `src/` writes either column and no screen offers them — and adding it means choosing
     a description and an account code for a line Xero has no dedicated field for.
-  - **Xero recomputes each line as `Quantity × UnitAmount`, and we sum instead.**
-    `consolidateChargeLines` deliberately sums the frozen charge amounts rather than recomputing,
-    so the invoice equals its audit trail to the cent; a merged line's stored amount can therefore
-    sit a cent from its own quantity times its own unit price. Closing it means sending
-    `LineAmount` explicitly, which Xero validates against the other two fields — worth doing on
-    the first real connection, not blind.
+  - **Closed 2026-12-22:** Xero recomputes each line as `Quantity × UnitAmount`. A line whose stored
+    amount is not that product (summed charges, or an amount set by hand) is sent as quantity 1 at
+    the exact amount, with the quantity in its description, so both totals agree to the cent.
 - **Nothing is sent while an account in use has no Xero code** (brief 1.2). A line coded to an
   account with no `xero_account_code` does not fail — it falls through to the default sales
   account and lands in the wrong place, silently. So `pushInvoiceToXero` refuses while any account
@@ -4088,6 +4094,26 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
+### 2026-12-22 · Edit a draft invoice's lines before issuing
+The client's request: change quantity, unit price and amount on the invoice itself, for that invoice
+only. **One migration, `0071`, written and NOT applied; it must go on before the code.** No
+capability, role or policy change (`invoices.write`).
+- **`LineEditor`** replaces the read-only table on a draft (collecting or ready; both are `draft`).
+  Quantity × price gives the amount; a typed amount is kept to the cent and gives the price. Subtotal,
+  GST and total move as you type. Save changes posts the set (`saveInvoiceLines`), audited with both
+  totals. An issued invoice is unchanged: still read-only.
+- **Issue, Add line, Remove and re-coding are switched off while there are unsaved changes**
+  (`HoldWhileUnsaved`), or Issue would freeze the old figures.
+- **The edit survives the next job** (§30). The job's frozen charges, rate cards, price lists and
+  other invoices are never written.
+- **PDF:** prints the new figures. The service breakdown is the jobs' original charges, so on an
+  adjusted invoice it leaves the amounts out, and the counts too where a quantity changed. A rate that
+  is not whole cents prints to four places.
+- **Xero** gets the exact amount (§20).
+- 1,917 tests across 119 files, `verify` green; 910 pgTAP assertions across 51 files on a fresh
+  Postgres 16, 0 failing, seed on top. Driven in the built app on a local database: edit, save, a
+  second job joining, a stale page refused, issue, PDF; 0 overflow at 390px.
+
 ### 2026-12-22 · Editing a lot job works, and billing steps read as sentences
 Two bugs found while making the new-staff guide. **No migration; no schema, RLS or capability change.**
 - **Editing a lot job always ended in an error.** `updateOrder` called `save_laundry_order_items` with
@@ -13208,6 +13234,11 @@ acceptance table. This section is the engineering rationale.
   thing a rebuild deletes; `contract` is the recurring run's; `manual` is somebody's typing and is
   never touched. The default is `manual`, which is the safe direction for a column that gates a
   delete.
+- **A line adjusted on the invoice stays adjusted** (0071, 2026-12-22). `carryAdjustments`
+  (`lib/domain/invoice-line-edits.ts`) lays earlier edits over each rebuild: an adjusted price applies
+  to work that joins that line, an adjusted quantity is kept as a difference, and an edit goes when its
+  job does. It never moves to another job's charge. **Removing a job line is not kept**: the next
+  rebuild re-derives it, so take the job off or set the line to 0.
 - **A job can be taken back off a draft** (`removeJobFromDraft`). The reverse gear that did not
   exist: voiding is the other way back and it releases *every* job, which is fine for a per-job
   invoice and quite wrong for a draft carrying eleven good jobs and one that should not be there.

@@ -20,14 +20,16 @@ import { voidRebillQuestion } from "@/lib/domain/confirmations";
 import { jobStatusOnInvoice, issueDateText } from "@/lib/domain/billing";
 import type { Invoice, InvoiceLine, Payment } from "@/lib/db/types";
 import {
-  Button, ButtonLink, Card, DataTable, EmptyState, Notice,
+  ButtonLink, Card, DataTable, EmptyState, Notice,
   PageHeader, SkeletonRows, Stat, StatusBadge, humanise,
 } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { Checkbox, Field, Input, Select, SubmitButton } from "@/components/form";
 import { InvoiceLineForm, type LineFormAccount, type LineFormItem } from "./line-form";
 import { IssueControl } from "../issue-control";
-import { LineCode, LineCoding } from "./line-coding";
+import { LineCode } from "./line-coding";
+import { LineEditor } from "./line-editor";
+import { HoldWhileUnsaved } from "./unsaved";
 import { PrintButton } from "@/components/print-button";
 import { emailIsConfigured } from "@/lib/email/send";
 import { smsIsConfigured } from "@/lib/sms/send";
@@ -35,7 +37,8 @@ import { loadCustomerMobile } from "@/lib/invoices/send";
 import { displayMobile } from "@/lib/domain/sms";
 import {
   addInvoiceLine, createCreditNote, emailInvoice, issueInvoice, recordPayment,
-  removeInvoiceLine, removeJobFromInvoice, retryXeroPush, reversePayment, setInvoiceLineAccount, voidInvoice,
+  removeInvoiceLine, removeJobFromInvoice, retryXeroPush, reversePayment, saveInvoiceLines,
+  setInvoiceLineAccount, voidInvoice,
 } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -96,7 +99,8 @@ export default async function InvoiceDetailPage({
 
   // What stands between this invoice and being voided (0052), and what the
   // tax invoice is missing about the business that issues it.
-  const [{ count: paymentCount }, { count: creditNoteCount }, { data: tenantRow }, { data: sourceRows }] = await Promise.all([
+  const [{ count: paymentCount }, { count: creditNoteCount }, { data: tenantRow }, { data: sourceRows },
+    { count: adjustedCount }] = await Promise.all([
     supabase.from("payments").select("id", { count: "exact", head: true })
       .eq("invoice_id", id).eq("tenant_id", session.tenantId),
     supabase.from("credit_notes").select("id", { count: "exact", head: true })
@@ -107,7 +111,12 @@ export default async function InvoiceDetailPage({
     supabase.from("invoice_source_jobs").select("order_id")
       .eq("invoice_id", id).eq("tenant_id", session.tenantId)
       .returns<Array<{ order_id: string }>>(),
+    // Lines somebody changed on this invoice (0071), so what the jobs were charged
+    // no longer adds up to it and the cards that show those figures say so.
+    supabase.from("invoice_lines").select("id", { count: "exact", head: true })
+      .eq("invoice_id", id).eq("tenant_id", session.tenantId).not("generated_quantity", "is", null),
   ]);
+  const adjusted = (adjustedCount ?? 0) > 0;
   const sourceIds = (sourceRows ?? []).map((row) => row.order_id);
   const { data: sourceJobs } = sourceIds.length === 0
     ? { data: [] as Array<{ order_number: string }> }
@@ -219,7 +228,8 @@ export default async function InvoiceDetailPage({
           Every job {invoice.customers?.business_name ?? "this customer"} has approved
           {period ? ` for ${period}` : ""} is being added to this invoice. Issue it whenever you
           are ready — you do not have to wait for the end of the period, and the invoice will be
-          dated the day you issue it.
+          dated the day you issue it. Quantities and prices you change below
+          are kept when more jobs join.
         </Notice>
       ) : null}
 
@@ -246,7 +256,7 @@ export default async function InvoiceDetailPage({
           <Suspense fallback={<SkeletonRows rows={5} />}>
             <Lines invoiceId={id} editable={editable} tenantId={session.tenantId}
                    customerId={invoice.customer_id} />
-            <ServiceBreakdown invoiceId={id} tenantId={session.tenantId} />
+            <ServiceBreakdown invoiceId={id} tenantId={session.tenantId} adjusted={adjusted} />
           </Suspense>
 
           <Suspense fallback={<SkeletonRows rows={3} />}>
@@ -276,7 +286,7 @@ export default async function InvoiceDetailPage({
 
           <Suspense fallback={null}>
             <SourceJobs invoiceId={id} tenantId={session.tenantId} editable={editable}
-                        invoiceStatus={invoice.status} />
+                        invoiceStatus={invoice.status} adjusted={adjusted} />
           </Suspense>
 
           {writable ? (
@@ -340,10 +350,12 @@ export default async function InvoiceDetailPage({
               <Card title="Issue and void">
                 <div className="flex flex-wrap gap-2">
                   {invoice.status === "draft" ? (
+                    <HoldWhileUnsaved note="Save or cancel your changes to the lines before issuing.">
                     <IssueControl invoiceId={id} invoiceNumber={invoice.invoice_number}
                                   total={Number(invoice.total)} action={issueInvoice}
                                   blocked={issueBlocked}
                                   settingsHref={mayEditSettings ? "/admin/invoicing" : null} />
+                    </HoldWhileUnsaved>
                   ) : null}
             </div>
             {invoice.status !== "void" && voidBlocked ? (
@@ -441,9 +453,9 @@ export default async function InvoiceDetailPage({
  * question asked of an issued invoice too. The controls are what disappear.
  */
 async function SourceJobs({
-  invoiceId, tenantId, editable, invoiceStatus,
+  invoiceId, tenantId, editable, invoiceStatus, adjusted,
 }: {
-  invoiceId: string; tenantId: string; editable: boolean; invoiceStatus: string;
+  invoiceId: string; tenantId: string; editable: boolean; invoiceStatus: string; adjusted: boolean;
 }) {
   const supabase = await createClient();
   const jobs = await loadInvoiceSourceJobs(supabase, tenantId, invoiceId);
@@ -467,6 +479,7 @@ async function SourceJobs({
             </div>
             <span className="text-sm font-semibold tabular-nums">{money(job.total)}</span>
             {editable ? (
+              <HoldWhileUnsaved>
               <form action={removeJobFromInvoice} className="print:hidden">
                 <input type="hidden" name="invoice_id" value={invoiceId} />
                 <input type="hidden" name="order_id" value={job.orderId} />
@@ -475,10 +488,16 @@ async function SourceJobs({
                   Remove
                 </SubmitButton>
               </form>
+              </HoldWhileUnsaved>
             ) : null}
           </li>
         ))}
       </ul>
+      {adjusted ? (
+        <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
+          These are the jobs&rsquo; own charges. Lines on this invoice were adjusted, so they do not add up to its total.
+        </p>
+      ) : null}
       {editable ? (
         <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
           Removing a job puts it back in the billing queue with its charges still frozen. The
@@ -506,7 +525,9 @@ function Meta({ label, value }: { label: string; value: string }) {
  * disagree — and a per-job invoice renders nothing here, because the lines
  * already are the detail.
  */
-async function ServiceBreakdown({ invoiceId, tenantId }: { invoiceId: string; tenantId: string }) {
+async function ServiceBreakdown({ invoiceId, tenantId, adjusted }: {
+  invoiceId: string; tenantId: string; adjusted: boolean;
+}) {
   const supabase = await createClient();
   const breakdown = await loadInvoiceBreakdown(supabase, tenantId, invoiceId);
   if (breakdown.jobCount < 2) return null;
@@ -514,7 +535,9 @@ async function ServiceBreakdown({ invoiceId, tenantId }: { invoiceId: string; te
   return (
     <Card
       title="Service breakdown"
-      description={`What was processed on this invoice — ${breakdown.jobCount} jobs, week by week.`}
+      description={`What was processed on this invoice — ${breakdown.jobCount} jobs, week by week.${adjusted
+        ? " These are the original charges, before the lines above were adjusted. The customer's PDF leaves these amounts out."
+        : ""}`}
     >
       <div className="space-y-4">
         {breakdown.weeks.map((week) => (
@@ -595,7 +618,8 @@ async function Lines({
     supabase
       .from("invoice_lines")
       .select("id, invoice_id, description, charge_type, quantity, unit_price, amount, taxable, "
-              + "sequence, gl_account_id, account_code")
+              + "sequence, gl_account_id, account_code, "
+              + "generated_quantity, generated_unit_price, generated_amount")
       .eq("invoice_id", invoiceId).order("sequence")
       .returns<InvoiceLine[]>(),
     editable ? loadItemCatalogue(tenantId, customerId) : Promise.resolve([]),
@@ -607,7 +631,16 @@ async function Lines({
   const uncoded = uncodedLineCount(lines);
 
   return (
-    <Card title="Lines">
+    <Card title="Lines"
+          description={editable && lines.length > 0
+            ? "Change a quantity, unit price or amount here, then save. Prices include GST." : undefined}>
+      {editable && lines.length > 0 ? (
+        <LineEditor
+          key={lines.map((l) => [l.id, l.quantity, l.unit_price, l.amount].join(":")).join("|")}
+          invoiceId={invoiceId} lines={lines} accounts={chart} gstRate={gstRate}
+          save={saveInvoiceLines} remove={removeInvoiceLine} code={setInvoiceLineAccount}
+        />
+      ) : (
       <DataTable
         rows={lines}
         empty={<EmptyState title="No lines on this invoice yet" />}
@@ -619,15 +652,7 @@ async function Lines({
             // than a blank: "not coded" is an answer, and an empty cell reads as
             // a rendering fault.
             header: "Code",
-            cell: (row) => (editable ? (
-              <LineCoding
-                lineId={row.id} invoiceId={invoiceId} accounts={chart}
-                accountId={row.gl_account_id} code={row.account_code}
-                description={row.description} action={setInvoiceLineAccount}
-              />
-            ) : (
-              <LineCode accountId={row.gl_account_id} code={row.account_code} />
-            )),
+            cell: (row) => <LineCode accountId={row.gl_account_id} code={row.account_code} />,
             hideBelow: "sm",
           },
           {
@@ -639,19 +664,9 @@ async function Lines({
           { header: "Unit", cell: (row) => money(row.unit_price), align: "right", hideBelow: "sm" },
           { header: "Amount", cell: (row) => money(row.amount), align: "right" },
           { header: "GST", cell: (row) => (row.taxable ? "Yes" : "No"), hideBelow: "lg" },
-          {
-            header: "",
-            align: "right",
-            cell: (row) => (editable ? (
-              <form action={removeInvoiceLine}>
-                <input type="hidden" name="id" value={row.id} />
-                <input type="hidden" name="invoice_id" value={invoiceId} />
-                <Button variant="dangerGhost">Remove</Button>
-              </form>
-            ) : null),
-          },
         ]}
       />
+      )}
 
       {/*
         Counted and named, never refused. A line with no code is a legitimate
@@ -673,8 +688,10 @@ async function Lines({
       ) : null}
 
       {editable ? (
-        <InvoiceLineForm invoiceId={invoiceId} items={catalogue} accounts={chart}
-                         gstRate={gstRate} action={addInvoiceLine} />
+        <HoldWhileUnsaved note="Save or cancel your changes above before adding a line.">
+          <InvoiceLineForm invoiceId={invoiceId} items={catalogue} accounts={chart}
+                           gstRate={gstRate} action={addInvoiceLine} />
+        </HoldWhileUnsaved>
       ) : null}
     </Card>
   );

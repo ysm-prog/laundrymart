@@ -32,6 +32,8 @@ import type { Customer } from "@/lib/db/types";
 import {
   InvoiceLineForm, type LineFormAccount, type LineFormItem,
 } from "@/app/(app)/invoices/[id]/line-form";
+import { LineEditor } from "@/app/(app)/invoices/[id]/line-editor";
+import type { InvoiceLine } from "@/lib/db/types";
 import { LineCode, LineCoding } from "@/app/(app)/invoices/[id]/line-coding";
 import { ChargeAccountTable } from "@/app/(app)/invoices/charge-accounts/charge-account-table";
 import {
@@ -1316,6 +1318,14 @@ export default function DesignPreviewPage() {
               pages that read Supabase at module scope, so this gallery is the
               only place either can be looked at — and looking is what found the
               two defects §27 records on the screen next door. */}
+          <section id="line-editor-preview" className="space-y-4 border-t pt-8">
+            <Card title="Lines" description="Change a quantity, unit price or amount here, then save. Prices include GST.">
+              <LineEditor invoiceId="preview" accounts={PREVIEW_CHART} gstRate={0.1} lines={PREVIEW_DRAFT_LINES}
+                          save={async () => { "use server"; }} remove={async () => { "use server"; }}
+                          code={async () => { "use server"; }} />
+            </Card>
+          </section>
+
           <section id="line-coding-preview" className="space-y-4 border-t pt-8">
             <PageHeader
               eyebrow="Money"
@@ -1959,6 +1969,17 @@ const PREVIEW_RUN_STOPS_WORKED: SequenceStop[] = [
    non-taxable line (so no basis sentence is true and none is shown), TT001 is
    exclusive with no unit, and the laundry bag has neither — which is every one
    of Adelaide's 254 imported items today. */
+/** One line as billed, one already adjusted, one carrying no GST. */
+const PREVIEW_DRAFT_LINES: InvoiceLine[] = [
+  { id: "l1", description: "Towels - Wash & Dry Only", quantity: 100, unit_price: 0.44, amount: 44, taxable: true, generated: null },
+  { id: "l2", description: "Laundry Services – Per Lot", quantity: 1.5, unit_price: 40, amount: 60, taxable: true, generated: 44 },
+  { id: "l3", description: "LJ00007 — A long charge description that has to wrap on a phone", quantity: 1, unit_price: 5, amount: 5, taxable: false, generated: null },
+].map(({ generated, ...line }, index) => ({
+  ...line, invoice_id: "preview", charge_type: "wash_only", sequence: index + 1, gl_account_id: null, account_code: null,
+  generated_quantity: generated ? line.quantity : null, generated_unit_price: generated,
+  generated_amount: generated ? generated * line.quantity : null,
+}));
+
 const PREVIEW_LINE_ITEMS: LineFormItem[] = [
   { id: "i1", item_code: "TOW001", name: "Bath Towel — Black", description: "Commercial, black",
     laundry_category: "bath_towels", sell_price: 3.20, tax_code: "GST", income_account_id: "g2",

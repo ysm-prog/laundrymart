@@ -34,6 +34,7 @@ import { findOrOpenDraft, rebuildJobLines, removeJobFromDraft } from "@/lib/invo
 import { loadChargesForJobs } from "@/lib/orders/job-billing";
 import { INVOICE_SETTINGS_LINK, issueOneInvoice } from "@/lib/invoices/issue";
 import { voidOneInvoice } from "@/lib/invoices/void";
+import { describeAdjusted, parseLineEdits } from "@/lib/domain/invoice-line-edits";
 import { parseRebill } from "@/lib/domain/confirmations";
 import { can } from "@/lib/roles";
 import { resettleInvoice, sendInvoice, sendInvoiceSms } from "@/lib/invoices/send";
@@ -715,6 +716,62 @@ export async function removeInvoiceLine(formData: FormData): Promise<void> {
 }
 
 /**
+ * Save the quantities, prices and amounts changed on a draft invoice.
+ *
+ * This invoice only: it writes `invoice_lines` and nothing else, so the job's
+ * frozen charges, the customer's rate card and every other invoice stand.
+ * `save_invoice_line_edits` (0071) applies the set and re-totals in one
+ * transaction, or refuses all of it.
+ */
+export async function saveInvoiceLines(formData: FormData): Promise<void> {
+  const session = await assertCapability("invoices.write");
+  const id = z.string().uuid().safeParse(formData.get("invoice_id"));
+  if (!id.success) return fail("/invoices", "That invoice could not be found.");
+  const backTo = `/invoices/${id.data}`;
+
+  const parsed = parseLineEdits(formData.get("lines"));
+  if (!parsed.ok) return fail(backTo, parsed.error);
+
+  const supabase = await createClient();
+  // A platform admin reads every laundry (§23), so the write names this one.
+  const { data: invoice } = await supabase
+    .from("invoices").select("invoice_number, total")
+    .eq("id", id.data).eq("tenant_id", session.tenantId)
+    .maybeSingle<{ invoice_number: string; total: number }>();
+  if (!invoice) return fail(backTo, "That invoice could not be found.");
+
+  const { data: jobLines } = await supabase
+    .from("invoice_lines").select("id, description")
+    .eq("invoice_id", id.data).eq("tenant_id", session.tenantId).eq("origin", "job")
+    .returns<Array<{ id: string; description: string }>>();
+  const words = new Map((jobLines ?? []).map((line) => [line.id, line.description]));
+
+  const { error } = await supabase.rpc("save_invoice_line_edits", {
+    p_invoice: id.data,
+    p_edits: parsed.edits.map((edit) => {
+      const text = words.get(edit.id);
+      return text ? { ...edit, description: describeAdjusted(text, edit.quantity, edit.was_quantity) } : edit;
+    }),
+  });
+  if (error) return fail(backTo, describeDbError(error));
+
+  const { data: after } = await supabase
+    .from("invoices").select("total")
+    .eq("id", id.data).eq("tenant_id", session.tenantId)
+    .maybeSingle<{ total: number }>();
+
+  await recordAudit(session, {
+    entity: "invoice", entityId: id.data, action: "update",
+    summary: `${counted(parsed.edits.length, "line")} adjusted on ${invoice.invoice_number}`,
+    metadata: { total_before: invoice.total, total_after: after?.total ?? null, lines: parsed.edits },
+  });
+  revalidatePath(backTo);
+  revalidatePath("/invoices");
+  revalidatePath("/invoices/drafts");
+  return done(backTo, `Changes saved. ${invoice.invoice_number} now comes to ${formatMoney(after?.total ?? 0)}.`);
+}
+
+/**
  * Code one invoice line to an account.
  *
  * The replacement for the sentence this screen used to carry — *"Remove and
@@ -776,19 +833,22 @@ export async function setInvoiceLineAccount(formData: FormData): Promise<void> {
 
   const { data: line } = await supabase
     .from("invoice_lines")
-    .select("id, origin, laundry_order_id, item_id, charge_type, unit_price, taxable, gl_account_id")
+    .select("id, origin, laundry_order_id, item_id, charge_type, unit_price, generated_unit_price, "
+      + "taxable, gl_account_id")
     .eq("id", parsed.data.id)
     .eq("invoice_id", parsed.data.invoice_id)
     .eq("tenant_id", session.tenantId)
     .maybeSingle<{
       id: string; origin: string | null; laundry_order_id: string | null;
       item_id: string | null; charge_type: string; unit_price: number;
-      taxable: boolean; gl_account_id: string | null;
+      generated_unit_price: number | null; taxable: boolean; gl_account_id: string | null;
     }>();
   if (!line) return fail(backTo, "That line could not be found on this invoice.");
 
   const outcome = line.origin === "job"
-    ? await codeJobLine(supabase, session, parsed.data.invoice_id, line, chosen)
+    // The charges behind an adjusted line still carry the price it was written with.
+    ? await codeJobLine(supabase, session, parsed.data.invoice_id,
+        { ...line, unit_price: line.generated_unit_price ?? line.unit_price }, chosen)
     : await codeOwnLine(supabase, session, line.id, chosen);
   if (!outcome.ok) return fail(backTo, outcome.error);
 

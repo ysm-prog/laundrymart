@@ -454,6 +454,10 @@ export type InvoiceLine = {
    */
   gl_account_id: Uuid | null;
   account_code: string | null;
+  /** What the line was written with, once somebody has adjusted it (0071). */
+  generated_quantity: number | null;
+  generated_unit_price: number | null;
+  generated_amount: number | null;
 };
 
 export type Payment = {

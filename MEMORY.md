@@ -9,7 +9,11 @@ where that is genuinely what it is. The multi-tenancy architecture stays: one op
 fact about today's data, not a reason to drop `tenant_id`, RLS, or §23's rule that a read feeding a
 write names its tenant.
 
-## Latest: lot-job edit and activity wording fixed (2026-12-22)
+## Latest: edit a draft invoice's lines (2026-12-22)
+- Built and tested on `claude/funny-sagan-xk1nvr`, not merged. **Apply `0071_invoice_line_edits` live
+  before merging** (the invoice page and every approval call it). Details in CLAUDE.md §18/§30.
+
+## Previously: lot-job edit and activity wording fixed (2026-12-22)
 - `updateOrder` no longer sends an empty list to `save_laundry_order_items` for a lot booking; billing
   steps on the timeline read as sentences. No migration. **Live 2026-12-22**
   (`9915543`, Dev and Prod, CI green, Vercel production deployment read as success via the GitHub API).

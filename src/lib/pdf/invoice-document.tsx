@@ -22,6 +22,7 @@
  */
 
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { adjustmentsOn, statedUnitPrice } from "@/lib/domain/invoice-line-edits";
 import { formatMoney } from "@/lib/domain/pricing";
 import {
   bankDepositLines, formatAbn, invoiceTotalsRows,
@@ -56,6 +57,10 @@ const b = StyleSheet.create({
 
 export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
   const { tenant, customer, invoice, lines, breakdown } = data;
+  // The breakdown is what the jobs were charged at. Once a line was adjusted on
+  // this invoice (0071) those figures no longer add up to it, so the amounts, and
+  // the counts if a count was changed, are left off the customer's copy.
+  const adjusted = adjustmentsOn(lines);
   const currency = invoice.currency || "AUD";
   const cash = (value: number) => formatMoney(Number(value ?? 0), currency);
   const plain = (value: number) => formatAmount(Number(value ?? 0));
@@ -65,7 +70,7 @@ export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
   const tableLines: TableLine[] = lines.map((line) => ({
     ...pdfLineCells(line, tenant.gstRate),
     qty: formatQty(line.quantity),
-    unitPrice: formatAmount(line.unit_price, 4),
+    unitPrice: formatAmount(statedUnitPrice(line), 4),
     amount: formatAmount(line.amount),
   }));
 
@@ -161,15 +166,15 @@ export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
                   <Text style={b.head}>
                     {week.weekStart ? `Week of ${longDate(week.weekStart)}` : "No completion date"}
                   </Text>
-                  <Text style={b.head}>{cash(week.total)}</Text>
+                  {adjusted.any ? null : <Text style={b.head}>{cash(week.total)}</Text>}
                 </View>
                 {week.jobs.map((job) => (
                   <View key={job.jobId} style={b.job}>
                     <View style={b.row}>
                       <Text style={b.grey}>{job.date ? auDate(job.date) : "—"} · {job.orderNumber}</Text>
-                      <Text style={b.text}>{cash(job.total)}</Text>
+                      {adjusted.any ? null : <Text style={b.text}>{cash(job.total)}</Text>}
                     </View>
-                    {job.items.map((item, index) => (
+                    {(adjusted.quantity ? [] : job.items).map((item, index) => (
                       <View key={`${job.jobId}-${index}`} style={b.itemRow}>
                         <Text style={b.grey}>{item.description}</Text>
                         <Text style={b.grey}>{Number(item.quantity).toLocaleString("en-AU")}</Text>
@@ -180,7 +185,7 @@ export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
               </View>
             ))}
 
-            {breakdown.totals.length > 0 ? (
+            {breakdown.totals.length > 0 && !adjusted.quantity ? (
               <View style={b.totals} wrap={false}>
                 <Text style={b.head}>Total for the period</Text>
                 {breakdown.totals.map((total) => (

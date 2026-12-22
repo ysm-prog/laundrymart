@@ -36,6 +36,8 @@ export type PayloadLine = {
   description: string | null;
   quantity: number | string | null;
   unit_price: number | string | null;
+  /** What the line bills. Only consulted where quantity × price does not produce it. */
+  amount?: number | string | null;
   taxable: boolean | null;
   /**
    * The account **this line was explicitly coded to**, as the code is in Xero.
@@ -196,10 +198,20 @@ export function buildInvoicePayload({
       fallback: defaultAccountCode,
     });
     const item = clean(line.item_code);
+    const description = line.description?.trim() || FALLBACK_DESCRIPTION;
+    const quantity = toNumber(line.quantity);
+    const unitPrice = toNumber(line.unit_price);
+    /*
+     * Xero works a line out as quantity × price and would bill $99.99 for an
+     * amount set to $100 over 3. Such a line goes as one at the exact amount,
+     * with the quantity in the words, so both documents come to the same total.
+     */
+    const amount = line.amount === undefined || line.amount === null ? null : toNumber(line.amount);
+    const inexact = amount !== null && Math.round(quantity * unitPrice * 100) !== Math.round(amount * 100);
     return {
-      Description: line.description?.trim() || FALLBACK_DESCRIPTION,
-      Quantity: toNumber(line.quantity),
-      UnitAmount: toNumber(line.unit_price),
+      Description: inexact ? `${description} (quantity ${quantity})` : description,
+      Quantity: inexact ? 1 : quantity,
+      UnitAmount: inexact ? amount : unitPrice,
       TaxType: line.taxable === false ? TAX_TYPE_EXEMPT : TAX_TYPE_TAXABLE,
       ...(account ? { AccountCode: account } : {}),
       ...(item ? { ItemCode: item } : {}),
@@ -258,13 +270,8 @@ export function buildInvoicePayload({
  * of that figure, never added to it — so `Inclusive` is the basis that makes
  * Xero's document and ours the same document.
  *
- * **Not our stored total to the cent, and deliberately not claimed to be.**
- * `consolidateChargeLines` *sums* frozen charge amounts rather than recomputing
- * `quantity × unit_price`, because an invoice has to equal the audit trail
- * behind it exactly — so a merged line's stored amount can sit a cent from its
- * own quantity times its own unit price. Xero recomputes from quantity and unit
- * amount and cannot be told otherwise unless the payload carries `LineAmount`,
- * which it does not. See §20.
+ * Our stored total to the cent: a line whose amount is not its quantity times its
+ * price (summed charges, or an amount set by hand) is sent as one at that amount.
  */
 export function payloadTotal(payload: XeroInvoicePayload, gstRate = 0.1): number {
   const lines = (payload.LineItems as Array<Record<string, unknown>> | undefined) ?? [];

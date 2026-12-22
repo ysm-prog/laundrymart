@@ -183,7 +183,7 @@ const GLOSSARY: Array<{ term: string; also?: string; meaning: string }> = [
   },
   {
     term: "Draft invoice",
-    meaning: "A customer's bill while it is still filling up. Every job you approve joins theirs for the period, so one month is one draft. Nothing reaches the customer while it is a draft \u2014 and there is no other way for a job to reach an invoice.",
+    meaning: "A customer's bill while it is still filling up. Every job you approve joins theirs for the period, so one month is one draft. Open it to change a line's quantity, unit price or amount for that invoice only. Nothing reaches the customer while it is a draft \u2014 and there is no other way for a job to reach an invoice.",
   },
   {
     term: "Issue",
@@ -212,7 +212,7 @@ const SAFE = [
   "Completing a job. It never bills anybody — it prices the job and puts it in front of whoever checks the charges. Anything that could not be priced is listed under Needs a price.",
   "Pricing a job, re-pricing it, and editing its charges — right up until you approve them.",
   "Changing a laundry price, a rate card, which card a customer is on, or their billing method. No invoice already raised moves, and no job already approved is re-priced.",
-  "Creating last month's invoices. They arrive as drafts: you can add and remove lines, and nothing goes to a customer until you issue and email it.",
+  "Creating last month's invoices. They arrive as drafts: you can add and remove lines and change quantities and prices, and nothing goes to a customer until you issue and email it.",
 ];
 
 const FINAL = [

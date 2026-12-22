@@ -72,6 +72,7 @@ function toPayloadLine(row: LineRow): PayloadLine {
     description: row.description,
     quantity: row.quantity,
     unit_price: row.unit_price,
+    amount: row.amount,
     taxable: row.taxable,
     item_code: item?.xero_item_code ?? null,
     /*
@@ -181,7 +182,7 @@ export async function pushInvoiceToXero(
     // Unnamed, PostgREST refused the whole query with PGRST201, `data` came back
     // null, and every invoice was reported as having no lines (2026-12-18).
     supabase.from("invoice_lines")
-      .select("description, quantity, unit_price, taxable, " +
+      .select("description, quantity, unit_price, amount, taxable, " +
               "items(xero_item_code, gl_accounts!items_income_account_id_fkey(xero_account_code)), " +
               // 0036's direct link. Unambiguous: `invoice_lines` has exactly one
               // FK to `gl_accounts`, so this embed needs no constraint name.

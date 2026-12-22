@@ -35,6 +35,8 @@ export type InvoicePdfLine = {
   /** The item this line names, if any — its code is the Item ID column (brief 1.10). */
   item_code?: string | null;
   item_name?: string | null;
+  /** What the line was written with, once adjusted on the invoice (0071). */
+  generated_quantity?: number | null;
 };
 
 export type InvoicePdfData = {
@@ -130,7 +132,7 @@ export async function loadInvoiceForPdf(
       // the Description the MYOB layout prints (brief 1.10). Unambiguous:
       // `invoice_lines` has exactly one FK to `items` (§20).
       .select("description, charge_type, quantity, unit_price, amount, taxable, account_code, " +
-              "origin, tax_code, items(item_code, name)")
+              "origin, tax_code, generated_quantity, items(item_code, name)")
       .eq("invoice_id", invoiceId)
       .order("sequence")
       .returns<Array<Omit<InvoicePdfLine, "item_code" | "item_name"> & {

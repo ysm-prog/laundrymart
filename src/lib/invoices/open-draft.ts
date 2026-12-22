@@ -7,6 +7,7 @@ import type { BillingPeriod } from "@/lib/domain/billing-period";
 import {
   jobInvoiceLines, type ChargeEntry, type InvoiceLineDraft,
 } from "@/lib/domain/invoice-consolidation";
+import { carryAdjustments, type AdjustedLine } from "@/lib/domain/invoice-line-edits";
 import { accountLookupsFor, resolveChargeAccount } from "@/lib/invoices/account-coding";
 import { loadChargesForJobs } from "@/lib/orders/job-billing";
 
@@ -47,8 +48,9 @@ import { loadChargesForJobs } from "@/lib/orders/job-billing";
  *   of two lines, and it is why `invoice_lines.origin` exists: a line somebody
  *   typed by hand must survive the rebuild untouched.
  * - **Nothing here re-prices anything.** Every number comes from
- *   `job_charge_snapshots`, frozen at approval. This module moves money onto a
- *   document; it never decides what the money is.
+ *   `job_charge_snapshots`, frozen at approval, except where a person adjusted a
+ *   line on this invoice (0071), which a rebuild carries forward. This module moves
+ *   money onto a document; it never decides what the money is.
  * - **A draft without a period is still a draft.** A per-job customer's job is
  *   its own document, so there is no window to key it on and nothing to find —
  *   it opens, once, and is issued from the drafts board like every other.
@@ -310,38 +312,51 @@ async function rebuildOnce(
     perJob: invoice.invoice_type === "per_job",
   });
 
-  const { error: clearError } = await supabase
+  /*
+   * Quantities and prices somebody set on this invoice (0071) are read back and
+   * laid over the fresh lines, or the next approval would quietly undo them.
+   * The swap is one database call that checks those adjustments are still the
+   * ones on the invoice; if they moved, nothing was written and this pass reads
+   * again.
+   */
+  const { data: adjusted, error: adjustedError } = await supabase
     .from("invoice_lines")
-    .delete()
+    .select("id, quantity, unit_price, amount, generated_quantity, generated_unit_price, "
+      + "generated_amount, item_id, gl_account_id, laundry_order_id, charge_type, taxable, description")
     .eq("invoice_id", invoiceId)
     .eq("tenant_id", session.tenantId)
-    .eq("origin", "job");
-  if (clearError) return { ok: false, error: describeDbError(clearError) };
+    .eq("origin", "job")
+    .not("generated_quantity", "is", null)
+    .order("sequence")
+    .returns<AdjustedLine[]>();
+  if (adjustedError) return { ok: false, error: describeDbError(adjustedError) };
 
-  if (lines.length > 0) {
-    const { error: insertError } = await supabase.from("invoice_lines").insert(
-      lines.map((line, index) => ({
-        tenant_id: session.tenantId,
-        created_by: session.userId,
-        invoice_id: invoiceId,
-        laundry_order_id: line.jobId,
-        item_id: line.source_item_id,
-        // Already resolved, above, through the whole ladder — the charge's own
-        // account (0039), then the item's, then the charge type's default (0044).
-        gl_account_id: line.gl_account_id,
-        agreement_id: line.source_agreement_id,
-        description: line.description,
-        charge_type: line.charge_type,
-        quantity: line.quantity,
-        unit_price: line.unit_price,
-        amount: line.amount,
-        taxable: line.taxable,
-        origin: "job",
-        sequence: index + 1,
-      })),
-    );
-    if (insertError) return { ok: false, error: describeDbError(insertError) };
-  }
+  const carried = carryAdjustments(lines, adjusted ?? []);
+  const { data: replaced, error: replaceError } = await supabase.rpc("replace_job_invoice_lines", {
+    p_invoice: invoiceId,
+    p_actor: session.userId,
+    p_seen: (adjusted ?? []).map(({ id, quantity, unit_price, amount }) => ({ id, quantity, unit_price, amount })),
+    p_lines: carried.map((line, index) => ({
+      laundry_order_id: line.jobId,
+      item_id: line.source_item_id,
+      // Already resolved, above, through the whole ladder: the charge's own
+      // account (0039), then the item's, then the charge type's default (0044).
+      gl_account_id: line.gl_account_id,
+      agreement_id: line.source_agreement_id,
+      description: line.description,
+      charge_type: line.charge_type,
+      quantity: line.quantity,
+      unit_price: line.unit_price,
+      amount: line.amount,
+      taxable: line.taxable,
+      sequence: index + 1,
+      generated_quantity: line.generated_quantity,
+      generated_unit_price: line.generated_unit_price,
+      generated_amount: line.generated_amount,
+    })),
+  });
+  if (replaceError) return { ok: false, error: describeDbError(replaceError) };
+  if (replaced !== true) return { ok: true, lines: 0, subtotal: 0, stale: true };
 
   await resequenceNonJobLines(supabase, session, invoiceId, lines.length);
 
@@ -357,7 +372,7 @@ async function rebuildOnce(
     .eq("invoice_id", invoiceId)
     .eq("tenant_id", session.tenantId);
 
-  const subtotal = lines.reduce((sum, line) => sum + line.amount, 0);
+  const subtotal = carried.reduce((sum, line) => sum + line.amount, 0);
   return {
     ok: true, lines: lines.length, subtotal,
     stale: (after ?? orderIds.length) !== orderIds.length,

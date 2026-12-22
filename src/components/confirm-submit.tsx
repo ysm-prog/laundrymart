@@ -71,7 +71,7 @@ export function ConfirmSubmit({
         onClick={() => setOpen(true)}
         className={cx(
           "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm",
-          "font-medium shadow-xs transition",
+          "font-medium shadow-xs transition disabled:cursor-not-allowed disabled:opacity-50",
           variant === "danger"
             ? "border border-danger/40 text-danger hover:bg-danger/8"
             : "bg-action text-action-foreground hover:brightness-110",
