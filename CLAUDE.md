@@ -667,7 +667,7 @@ key remains the way to reset or re-assert them through the Auth API, but nothing
   charges Standard; a row marked rental takes the card's rental price where one is set. A card's
   lot price is what `sync_lot_booking_price` books a lot at, else the laundry's setting (0067).
   **A deactivated card cannot be newly assigned** (`guard_customer_price_card`, 23514) and keeps
-  pricing the customers already on it; deactivating replaces deleting on screen. Its prices are a
+  pricing the customers already on it; deactivating is the way out for a card in use; an unused one can be deleted (0072). Its prices are a
   table of their own and **not rows in `laundry_prices`**, because every reader of that table
   treats "no customer" as the usual list. Read through `can_read_pricing()`, written by the Owner
   and the Office manager; a price or a customer can only point at a card of its own laundry
@@ -855,12 +855,13 @@ Download / Send per customer and a bulk send) ·
 `/admin` (redirects) `[/depots|/users|/holidays|/audit|/notifications|/data|/invoicing|/operations]` ·
 `/platform[/admins|/settings|/release]` (platform admin only)
 
-**The rail is five areas: Today, Laundry, Deliveries, Customers, Billing** (2026-10-18, brief 3.1).
+**The rail is six areas: Today, Laundry, Deliveries, Customers, Billing, Rate Card** (2026-10-18, brief
+3.1; Rate Card moved out of Billing on 2026-12-22, path still `/invoices/rate-cards`).
 Everything else — Fleet, Linen, Reports, Settings, Help and Platform — is in the account menu under
 the person's initials, from the same `NAVIGATION` list (`placement: "profile"`), so a screen is
 still reachable by the same capability and the same href. `railNavigation()` splits the list;
-`nav.test.ts` asserts no role's rail carries more than five rows. The three collapsible groups and
-the `es_nav` cookie of 2026-08-24 are gone with it — five rows need no drawers.
+`nav.test.ts` asserts no role's rail carries more than six rows. The three collapsible groups and
+the `es_nav` cookie of 2026-08-24 are gone with it — six rows need no drawers.
 - **Laundry** opens on `/orders/board`, the board (§4's statuses unchanged; `laundry-board.ts` is
   the column rule), with All jobs (`/orders`) beside it. **Deliveries** opens on My Runs and holds
   At the depot, Run order, Due for collection, Driver visits, Problems, Collections and Delivery
@@ -1610,6 +1611,14 @@ produce on demand.
   - Adds no table, column or function; changes no row. Eight self-assertions.
     `board_and_people_write.test.sql` (18), which fails 12 on a database without 0064.
     **Applied 2026-11-19** (§11).
+- `0072_rate_card_delete` — **an unused rate card can be deleted; a used one cannot.**
+  `rate_cards.first_used_at`, stamped by `mark_rate_card_used()` when a charge or a lot price is written
+  for a customer on the card (a charge copies the price, never the card, so nothing recorded it), and
+  `guard_rate_card_delete()`, which refuses (P0001, a sentence) while any customer, archived ones
+  included, is on the card or it has been used. `set_rate_cards_updated_at` now names its columns, so
+  being used does not move Last changed. Backfills `first_used_at` from the audit log's assignments.
+  Adds no table, policy or capability. `rate_card_delete.test.sql` (16). **NOT yet applied live**; it
+  must go on before the code, which selects the column (§11).
 - `0071_invoice_line_edits` — **a draft's lines can be edited, and a rebuild keeps the edit.**
   `invoice_lines.generated_quantity/_unit_price/_amount` (all null or all set: what an adjusted line
   was written with), `save_invoice_line_edits()` (a set of edits plus the re-total in one transaction,
@@ -1969,7 +1978,7 @@ Proofs in `supabase/tests/`: `rls_isolation`, `rls_coverage`, `driver_scope`,
 `operations_settings`, `billing_write_policies`, `hot_foreign_key_indexes`, `reopen_job_charges`,
 `invoice_sms`, `invoice_history_import`, `board_and_people_write`, `simplified_workflow`,
 `laundry_by_lot`, `lot_price_setting`, `rate_cards`, `fractional_lots`, `next_number_service_role`,
-`invoice_line_edits` (**910 assertions** across 51 files).
+`invoice_line_edits`, `rate_card_delete` (**926 assertions** across 52 files).
 
 **Count assertions, not lines starting with `ok`.** pgTAP's function is literally named `ok`, so
 psql prints a centred `ok` **column header** above each result — and `grep -c '^\s*ok '` counts
@@ -4101,6 +4110,19 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
+### 2026-12-22 · Delete a rate card
+The client's request. **One migration, `0072`, written and not applied.** A bin on each row of the list
+and a Delete card on the card's own page open a pop-up with Cancel and Delete; a card with customers on
+it, or that has priced a job, opens a warning instead (`rateCardDeleteBlock`), and the database refuses
+it either way (§7). `pricing.write`, audited with the card and its prices. No invoice or charge is
+touched: they never pointed at a card.
+
+### 2026-12-22 · Rate Card has its own menu row
+The client's request. **No migration; no schema, RLS, capability, route or pricing change.** The Rate
+cards tab left Billing and became a rail row, **Rate Card**, after Billing, on the same `pricing.read`.
+Every address is unchanged, so links and bookmarks still work, and `sectionFor` lights the new row on a
+card's page and its import. Laundry prices (the Standard list) stays under Billing.
+
 ### 2026-12-22 · Messages close themselves; "Launder Only"; a fuel levy is Other
 Three client requests. **No migration; no schema, RLS or capability change; no stored row altered.**
 - **The charge type `wash_only` reads "Launder Only"** on every screen (`CHARGE_TYPE_LABELS`), and the

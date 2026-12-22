@@ -147,18 +147,16 @@ set local "request.jwt.claim.sub" = '66666666-6666-6666-6666-666666666666';
 select is((select count(*) from public.rate_cards)::int, 1,
           'another laundry''s owner sees only their own card');
 
--- ----------------------------------------- deleting a card unassigns it --
+-- ------------------------------------------- a card in use is not deleted --
+-- Until 0072 this moved its customers to Standard. The rest is rate_card_delete.test.sql.
 set local "request.jwt.claim.sub" = '22222222-2222-2222-2222-222222222222';
-delete from public.rate_cards where id = 'e0000000-0000-0000-0000-00000000000a';
+select throws_like($$delete from public.rate_cards where id = 'e0000000-0000-0000-0000-00000000000a'$$,
+          '%cannot be deleted because 1 customer is on it%', 'a card with a customer on it cannot be deleted');
 select is((select rate_card_id from public.customers where id = 'c0000000-0000-0000-0000-00000000000a'),
-          null::uuid, 'deleting a card puts its customers back on the usual prices');
-select is((select tenant_id from public.customers where id = 'c0000000-0000-0000-0000-00000000000a'),
-          'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'::uuid,
-          'and leaves the customer in their laundry (set null names one column)');
-reset role;
+          'e0000000-0000-0000-0000-00000000000a'::uuid, 'so its customer keeps it');
 select is((select count(*) from public.rate_card_prices
-            where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')::int, 0,
-          'and its prices go with it');
+            where rate_card_id = 'e0000000-0000-0000-0000-00000000000a')::int, 1, 'and its prices');
+reset role;
 
 -- -------------------------------------------------------------- posture --
 select ok(not has_table_privilege('authenticated', 'public.rate_card_prices', 'truncate'),

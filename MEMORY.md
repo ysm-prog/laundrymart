@@ -9,7 +9,10 @@ where that is genuinely what it is. The multi-tenancy architecture stays: one op
 fact about today's data, not a reason to drop `tenant_id`, RLS, or §23's rule that a read feeding a
 write names its tenant.
 
-## Latest: messages auto-close, "Launder Only", fuel levy = Other (2026-12-22)
+## Latest: Rate Card menu row, and deleting a rate card (2026-12-22)
+- Menu row: `nav.ts` only. Delete: `0072_rate_card_delete`, **not applied; apply before merging**. On `claude/funny-sagan-xk1nvr`, **not merged yet**.
+
+## Previously: messages auto-close, "Launder Only", fuel levy = Other (2026-12-22)
 - Toast, label and job form only, no migration. Merged to Dev and Prod 2026-12-22 on the owner's go-ahead. CLAUDE.md §18.
 
 ## Previously: edit a draft invoice's lines (2026-12-22)

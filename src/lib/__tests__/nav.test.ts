@@ -65,12 +65,12 @@ describe("navigationFor", () => {
     expect(navigationFor("dispatcher").map((item) => item.label)).not.toContain("Settings");
   });
 
-  // Twelve rows until brief 3.1. The rail is five areas now and everything
+  // Twelve rows until brief 3.1. The rail is six areas now and everything
   // else is in the account menu, so the honest ceiling is on the rail itself:
-  // nobody, platform admin included, opens a column of more than five.
-  it("draws at most five areas on the rail, for every role", () => {
+  // nobody, platform admin included, opens a column of more than six.
+  it("draws at most six areas on the rail, for every role", () => {
     for (const role of ROLES) {
-      expect(railNavigation(navigationFor(role)).main.length, role).toBeLessThanOrEqual(5);
+      expect(railNavigation(navigationFor(role)).main.length, role).toBeLessThanOrEqual(6);
     }
   });
 
@@ -99,7 +99,7 @@ describe("navigationFor", () => {
     // The Office manager keeps both sides.
     const office = navigationFor("operations_manager").find((item) => item.label === "Billing");
     expect(office?.children?.map((child) => child.label)).toEqual([
-      "Invoices", "By period", "Awaiting invoice", "Open drafts", "Statements", "Laundry prices", "Rate cards", "Xero",
+      "Invoices", "By period", "Awaiting invoice", "Open drafts", "Statements", "Laundry prices", "Xero",
       "Bills", "Suppliers", "Accounts", "Charge accounts",
     ]);
 
@@ -119,8 +119,8 @@ describe("navigationFor", () => {
     }
 
     const rows = navigationFor("platform_admin");
-    // Five on the rail and six in the account menu, Platform among them.
-    expect(rows).toHaveLength(11);
+    // Six on the rail and six in the account menu, Platform among them.
+    expect(rows).toHaveLength(12);
     expect(railNavigation(rows).profile.map((item) => item.label)).toContain("Platform");
     const platform = rows.find((item) => item.label === "Platform");
     expect(platform?.href).toBe("/platform");
@@ -202,9 +202,9 @@ describe("navigationFor", () => {
 
   it("orders the rail the way the day runs, with the rest in the account menu", () => {
     const { main, profile } = railNavigation(navigationFor("super_admin"));
-    // Brief 3.1, word for word.
+    // Brief 3.1, with Rate Card added after Billing (2026-12-22).
     expect(main.map((item) => item.label)).toEqual([
-      "Today", "Laundry", "Deliveries", "Customers", "Billing",
+      "Today", "Laundry", "Deliveries", "Customers", "Billing", "Rate Card",
     ]);
     expect(profile.map((item) => item.label)).toEqual([
       "Fleet", "Linen", "Reports", "Settings", "Help",
@@ -345,6 +345,10 @@ describe("sectionFor", () => {
     expect(label("/billing/cust-1")).toBe("Billing");
     expect(label("/suppliers")).toBe("Billing");
     expect(label("/accounts")).toBe("Billing");
+    // Under `/invoices` still, but its own row: the longest match wins.
+    expect(label("/invoices/rate-cards")).toBe("Rate Card");
+    expect(label("/invoices/rate-cards/card-1")).toBe("Rate Card");
+    expect(label("/invoices/prices")).toBe("Billing");
   });
 
   it("prefers the longest matching destination", () => {

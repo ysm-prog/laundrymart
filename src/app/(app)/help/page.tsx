@@ -155,7 +155,7 @@ const GLOSSARY: Array<{ term: string; also?: string; meaning: string }> = [
   },
   {
     term: "Rate card", also: "price band, tier",
-    meaning: "A named price list \u2014 such as salon rates or hotel rates \u2014 priced by item code under Billing \u203a Rate cards, and put on as many customers as it fits from their Billing & pricing card. A code the card leaves blank charges Standard, your usual price; a customer on no card pays Standard. A card can also set a lot price and a separate price for rental laundry. Change a card's price and every customer on it is charged the new one from then on; a job already priced keeps its price. Cards are deactivated rather than deleted, and can be duplicated or imported from a spreadsheet.",
+    meaning: "A named price list \u2014 such as salon rates or hotel rates \u2014 priced by item code under Rate Card in the menu, and put on as many customers as it fits from their Billing & pricing card. A code the card leaves blank charges Standard, your usual price; a customer on no card pays Standard. A card can also set a lot price and a separate price for rental laundry. Change a card's price and every customer on it is charged the new one from then on; a job already priced keeps its price. An unused card can be deleted; one that customers are on, or that has priced a job, is deactivated instead. Cards can be duplicated or imported from a spreadsheet.",
   },
   {
     term: "Contract rates", also: "agreement version",
@@ -258,7 +258,7 @@ export default async function HelpPage() {
         </ol>
       </Card>
 
-      <Card title="Where everything lives" description="The five areas on the left, and the rest under your initials at the top right.">
+      <Card title="Where everything lives" description="The main areas on the left, and the rest under your initials at the top right.">
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
           {areas.map((area) => (
             <div key={area.href}>

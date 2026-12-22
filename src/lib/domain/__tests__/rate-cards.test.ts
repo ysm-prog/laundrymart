@@ -7,7 +7,7 @@ import { priceJob } from "../job-pricing";
 import type { OrderItemInput } from "../laundry-orders";
 import {
   RATE_CARD_NAME_MAX, duplicateName, orSearchTerm, rateCardDeactivateConsequence, readRateCardForm,
-  sharedCardWarning,
+  rateCardDeleteBlock, sharedCardWarning,
 } from "../rate-cards";
 import { priceChanges } from "../rate-card-audit";
 import { parseCsv, planRateCardImport } from "../rate-card-import";
@@ -169,9 +169,9 @@ describe("who may see and change rate cards", () => {
     expect(can("board", "pricing.read")).toBe(false);
   });
 
-  it("puts the Billing tab behind pricing.read", () => {
+  it("puts the menu row behind pricing.read", () => {
     expect(read("src/lib/nav.ts"))
-      .toMatch(/label: "Rate cards", href: "\/invoices\/rate-cards", capability: "pricing\.read"/);
+      .toMatch(/label: "Rate Card",\s+href: "\/invoices\/rate-cards",\s+icon: "rateCard",\s+capability: "pricing\.read"/);
   });
 });
 
@@ -283,5 +283,22 @@ describe("importing rate cards from a spreadsheet (2.11)", () => {
 
   it("reads quoted CSV, commas and doubled quotes included", () => {
     expect(parseCsv('a,"b, ""c""",d\r\n\n1,2,3')).toEqual([["a", 'b, "c"', "d"], ["1", "2", "3"]]);
+  });
+});
+
+describe("deleting a rate card (0072)", () => {
+  it("lets an unused card go and says why any other stays", () => {
+    expect(rateCardDeleteBlock(0, null)).toBeNull();
+    expect(rateCardDeleteBlock(1, null)).toMatch(/^1 customer is on this card\. Move them/);
+    expect(rateCardDeleteBlock(4, "2026-12-08")).toMatch(/^4 customers are on this card/);
+    expect(rateCardDeleteBlock(0, "2026-12-08")).toMatch(/price jobs for invoicing.*Deactivate it instead/);
+  });
+
+  it("is the pricing writers' action, names its laundry and reads the delete back", () => {
+    const code = read("src/app/(app)/invoices/rate-cards/actions.ts");
+    const body = code.slice(code.indexOf("export async function deleteRateCard"), code.indexOf("export async function duplicateRateCard"));
+    expect(body).toMatch(/assertCapability\("pricing\.write"\)/);
+    expect(body).toMatch(/\.delete\(\)\s+\.eq\("tenant_id", session\.tenantId\)\.eq\("id", id\)\s+\.select\("id"\)/);
+    expect(body).toMatch(/data\.length === 0/);
   });
 });

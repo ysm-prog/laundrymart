@@ -106,7 +106,7 @@ export async function BillingAndPricing({
             label="Assigned rate card"
             name="rate_card_id"
             hint={assignable.length === 0
-              ? "You have no rate cards yet. Make one under Billing › Rate cards, then choose it here."
+              ? "You have no rate cards yet. Make one under Rate Card in the menu, then choose it here."
               : priceCard && !priceCard.is_active
                 ? "Their card is inactive: they keep its prices until you choose another."
                 : "Prices every future job for this customer, at every location. Changing it never alters a job already priced or an invoice already raised."}

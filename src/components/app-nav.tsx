@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ComponentType } from "react";
 import {
   ChartColumn, CircleQuestionMark, ClipboardList, LayoutDashboard, MapPin, Moon,
-  Receipt, Route, Server, Settings, Shirt, Sun, Truck, Users,
+  Receipt, Route, Server, Settings, Shirt, Sun, Tags, Truck, Users,
 } from "lucide-react";
 import { cx } from "./ui";
 import {
@@ -34,6 +34,7 @@ export const NAV_ICONS: Record<NavIcon, ComponentType<{ className?: string }>> =
   jobs: ClipboardList,
   customers: Users,
   invoices: Receipt,
+  rateCard: Tags,
   linen: Shirt,
   reports: ChartColumn,
   settings: Settings,

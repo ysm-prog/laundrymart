@@ -59,6 +59,20 @@ export function rateCardDeactivateConsequence(name: string, customers: number): 
 }
 
 /**
+ * Why a card cannot be deleted, or null when it can (0072). The same two reasons
+ * `guard_rate_card_delete` refuses for, so the pop-up says it before the press.
+ */
+export function rateCardDeleteBlock(customers: number, firstUsedAt: string | null): string | null {
+  if (customers > 0) {
+    return `${customers === 1 ? "1 customer is" : `${customers} customers are`} on this card. Move them to another rate card first, or deactivate this one.`;
+  }
+  if (firstUsedAt) {
+    return "This card has been used to price jobs for invoicing, so it is kept with your billing records. Deactivate it instead, and it can no longer be chosen.";
+  }
+  return null;
+}
+
+/**
  * The warning before saving prices on a card several customers share
  * (requirement 2.6). Null when only one customer (or none) is affected —
  * a confirm for a change nobody else feels teaches people to click through it.

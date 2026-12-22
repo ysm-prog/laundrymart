@@ -7,16 +7,17 @@ import { Badge, ButtonLink, Card, DataTable, EmptyState, Notice, PageContainer, 
 import { Field, Input, SubmitButton, Textarea } from "@/components/form";
 import { ListControls, Pagination, pageFrom, rangeFor } from "@/components/list-controls";
 import { FilterChips, FilterSummary } from "@/components/filters";
-import { isFiltered } from "@/lib/filters";
-import { RATE_CARD_NAME_MAX, RATE_CARD_STATUSES, orSearchTerm } from "@/lib/domain/rate-cards";
-import { createRateCard } from "./actions";
+import { filterHref, isFiltered } from "@/lib/filters";
+import { RATE_CARD_NAME_MAX, RATE_CARD_STATUSES, orSearchTerm, rateCardDeleteBlock } from "@/lib/domain/rate-cards";
+import { createRateCard, deleteRateCard } from "./actions";
+import { DeleteRateCardButton } from "./delete-button";
 
 export const metadata = { title: "Rate cards" };
 export const dynamic = "force-dynamic";
 
 type CardRow = {
   id: string; code: string; name: string; description: string | null; is_active: boolean;
-  created_at: string; updated_at: string;
+  created_at: string; updated_at: string; first_used_at: string | null;
 };
 type Params = { q?: string; status?: string; page?: string };
 
@@ -55,7 +56,7 @@ export default async function RateCardsPage({ searchParams }: { searchParams: Pr
   }
 
   let query = supabase.from("rate_cards")
-    .select("id, code, name, description, is_active, created_at, updated_at", { count: "exact" })
+    .select("id, code, name, description, is_active, created_at, updated_at, first_used_at", { count: "exact" })
     .eq("tenant_id", session.tenantId)
     .order("name")
     .range(from, to);
@@ -184,6 +185,15 @@ export default async function RateCardsPage({ searchParams }: { searchParams: Pr
                 { header: "Codes priced", cell: (row) => counted(pricesOn.get(row.id) ?? 0, "code"), align: "right", hideBelow: "sm" },
                 { header: "Created", cell: (row) => formatDate(row.created_at), hideBelow: "md" },
                 { header: "Last changed", cell: (row) => formatDate(row.updated_at), hideBelow: "md" },
+                ...(writable ? [{
+                  header: "Delete", align: "right" as const,
+                  cell: (row: CardRow) => (
+                    <DeleteRateCardButton
+                      id={row.id} name={row.name} action={deleteRateCard}
+                      returnTo={filterHref("/invoices/rate-cards", params, {})}
+                      blocked={rateCardDeleteBlock(customersOn.get(row.id) ?? 0, row.first_used_at)} />
+                  ),
+                }] : []),
               ]}
             />
             <Pagination page={page} total={count ?? 0} params={params} basePath="/invoices/rate-cards" />

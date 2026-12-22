@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { assertCapability } from "@/lib/auth/context";
 import { createClient } from "@/lib/supabase/server";
 import { recordAudit } from "@/lib/audit";
-import { describeDbError, done, fail } from "@/lib/actions";
+import { describeDbError, done, fail, returnTo } from "@/lib/actions";
 import { itemLabel } from "@/lib/domain/items";
 import { readLotPrice } from "@/lib/domain/lot-booking";
 import { readRateCardForm } from "@/lib/domain/rate-cards";
@@ -13,7 +13,7 @@ import { MAX_IMPORT_BYTES, parseCsv, planRateCardImport } from "@/lib/domain/rat
 import { parsePriceForm, PRESENT_FIELD } from "../prices/price-form";
 
 /**
- * Rate cards (0068): make one, edit it, price it, duplicate it, deactivate it.
+ * Rate cards (0068): make one, edit it, price it, duplicate it, deactivate it, delete it.
  *
  * Gated on **`pricing.write`** — the Owner and the Office manager — which is
  * exactly the writer list 0068's policies name (`rate-cards.test.ts` pins the
@@ -112,7 +112,7 @@ export async function updateRateCard(formData: FormData): Promise<void> {
   return done(detail(id), "Rate card details saved.");
 }
 
-/** Activate or deactivate (decision 3: deactivating replaces deleting). */
+/** Activate or deactivate (decision 3). The way out for a card too used to delete. */
 export async function setRateCardActive(formData: FormData): Promise<void> {
   const session = await assertCapability("pricing.write");
   const id = String(formData.get("id") ?? "");
@@ -138,6 +138,40 @@ export async function setRateCardActive(formData: FormData): Promise<void> {
   return done(detail(id), active
     ? `“${card.name}” is active again and can be assigned to customers.`
     : `“${card.name}” is inactive. Customers already on it keep its prices until you move them.`);
+}
+
+/**
+ * Delete a card nobody has used, for good (0072). Whether it is unused is
+ * `guard_rate_card_delete`'s to decide: it sees customers this session cannot
+ * (archived ones), and its refusal is a sentence. The audit row keeps the card's
+ * prices, so one deleted by mistake can be typed back in.
+ */
+export async function deleteRateCard(formData: FormData): Promise<void> {
+  const session = await assertCapability("pricing.write");
+  const id = String(formData.get("id") ?? "");
+  const back = returnTo(formData, LIST);
+  const supabase = await createClient();
+  const card = await loadCard(supabase, session.tenantId, id);
+  if (!card) return fail(back, "That rate card could not be found. It may already have been deleted.");
+
+  const { data: prices } = await supabase
+    .from("rate_card_prices").select("item_id, unit_price, bag_price, rental_price, taxable")
+    .eq("tenant_id", session.tenantId).eq("rate_card_id", id);
+
+  const { data, error } = await supabase
+    .from("rate_cards").delete()
+    .eq("tenant_id", session.tenantId).eq("id", id)
+    .select("id");
+  if (error) return fail(back, describeDbError(error));
+  if (!data || data.length === 0) return fail(back, "That rate card could not be deleted.");
+
+  await recordAudit(session, {
+    entity: "rate_card", entityId: id, action: "delete",
+    summary: `Rate card ${card.code} deleted: ${card.name}`,
+    metadata: { card, prices: prices ?? [] },
+  });
+  revalidatePath(LIST);
+  return done(back, `Deleted rate card “${card.name}”.`);
 }
 
 /**

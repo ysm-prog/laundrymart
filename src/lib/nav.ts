@@ -4,8 +4,8 @@ import { can, type Capability, type Role } from "@/lib/roles";
  * The navigation map.
  *
  * Organised by the operator's day, not by the database. Every destination the
- * app has is still reachable, but the rail lists **five areas of work** —
- * Today, Laundry, Deliveries, Customers, Billing (brief 3.1) — and the screens
+ * app has is still reachable, but the rail lists **six areas of work** —
+ * Today, Laundry, Deliveries, Customers, Billing, Rate Card — and the screens
  * inside an area appear as tabs once you are in it. The areas somebody sets up
  * once and comes back to (Fleet, Linen, Reports, Settings, Help, Platform) are
  * `placement: "profile"` and live in the account menu instead. The previous rail was a flat inventory of 22 tables under six
@@ -40,7 +40,7 @@ export type NavCountKey =
  */
 export type NavIcon =
   | "today" | "myRun" | "runs" | "stops" | "jobs" | "customers"
-  | "invoices" | "linen" | "reports" | "settings" | "help" | "platform";
+  | "invoices" | "rateCard" | "linen" | "reports" | "settings" | "help" | "platform";
 
 export type NavItem = {
   label: string;
@@ -258,13 +258,6 @@ export const NAVIGATION: NavItem[] = [
         blurb: "What each kind of laundry costs, before a customer's own price.",
       },
       {
-        // Named price lists (0068) put customers on. `pricing.read`, the role
-        // list `can_read_pricing()` reads — a role that could open the tab and
-        // read zero rows would see a laundry with no rate cards.
-        label: "Rate cards", href: "/invoices/rate-cards", capability: "pricing.read",
-        blurb: "Named price lists, such as salon or hotel rates, that customers are put on.",
-      },
-      {
         // Sits with the register rather than under Settings: which invoices
         // reach the books is a billing decision, and it is gated on the same
         // capability as the invoices it sends.
@@ -299,6 +292,17 @@ export const NAVIGATION: NavItem[] = [
         blurb: "Where a fuel levy, a delivery or a minimum lands in your books.",
       },
     ],
+  },
+  {
+    // Out of Billing and onto the rail at the client's request (2026-12-22).
+    // Only the menu moved: the path stays under `/invoices`, and `sectionFor`'s
+    // longest match lights this row and not Billing. `pricing.read` is the role
+    // list `can_read_pricing()` reads, so nobody opens it to find zero rows.
+    label: "Rate Card",
+    href: "/invoices/rate-cards",
+    icon: "rateCard",
+    capability: "pricing.read",
+    blurb: "Named price lists, such as salon or hotel rates, that customers are put on.",
   },
   {
     // Drivers and Vehicles were children of the old Runs area and are
@@ -515,9 +519,9 @@ export function navigationFor(
 /**
  * Split a role's areas into the rail and the account menu (brief 3.1).
  *
- * The rail is the five areas of a working day; everything set up once and
+ * The rail is the six areas of a working day; everything set up once and
  * visited occasionally sits behind the account menu. This replaced the three
- * collapsible rail groups of 2026-08-24 — with five rows there is nothing left
+ * collapsible rail groups of 2026-08-24 — with six rows there is nothing left
  * to collapse, and a drawer that might be shut is one more thing to look in.
  *
  * Takes the output of `navigationFor()` rather than replacing it: `sectionFor`,

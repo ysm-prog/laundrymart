@@ -19,7 +19,7 @@ import { cx } from "./ui";
  *
  * Since brief 3.1 it is also where the areas somebody sets up once and comes
  * back to occasionally live — Fleet, Linen, Reports, Settings, Help and, for a
- * platform admin, Platform — so the rail can be the five areas of a working
+ * platform admin, Platform — so the rail can be the six areas of a working
  * day. They are ordinary links: every one is still in `navigationFor()`, so
  * the tab strip and the help page see them exactly as before.
  *

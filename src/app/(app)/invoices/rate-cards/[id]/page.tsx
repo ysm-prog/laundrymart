@@ -9,11 +9,12 @@ import { Field, Input, SubmitButton, Textarea } from "@/components/form";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import type { LaundryPriceRow, RateCardPriceRow } from "@/lib/domain/laundry-billing";
 import { buildRateCardPriceRows } from "@/lib/domain/laundry-prices";
-import { duplicateName, rateCardDeactivateConsequence, sharedCardWarning } from "@/lib/domain/rate-cards";
+import { duplicateName, rateCardDeactivateConsequence, rateCardDeleteBlock, sharedCardWarning } from "@/lib/domain/rate-cards";
 import { loadStandardLotPrice } from "@/lib/orders/lot-price";
 import { ItemPriceTable } from "../../prices/item-price-table";
 import { PRICE_LIST_ITEM_COLUMNS, type PriceListItem } from "../../prices/items";
-import { duplicateRateCard, setRateCardActive, updateRateCard } from "../actions";
+import { deleteRateCard, duplicateRateCard, setRateCardActive, updateRateCard } from "../actions";
+import { DeleteRateCardButton } from "../delete-button";
 
 export const metadata = { title: "Rate card" };
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export const dynamic = "force-dynamic";
 type CardRow = {
   id: string; code: string; name: string; description: string | null; is_active: boolean;
   lot_price_ex_gst: number | string | null; created_at: string; updated_at: string;
+  first_used_at: string | null;
 };
 
 /**
@@ -40,7 +42,7 @@ export default async function RateCardPage({ params }: { params: Promise<{ id: s
   // §23: named by tenant, so a card from another laundry is a 404 here.
   const { data: card } = await supabase
     .from("rate_cards")
-    .select("id, code, name, description, is_active, lot_price_ex_gst, created_at, updated_at")
+    .select("id, code, name, description, is_active, lot_price_ex_gst, created_at, updated_at, first_used_at")
     .eq("tenant_id", session.tenantId).eq("id", id)
     .maybeSingle<CardRow>();
   if (!card) notFound();
@@ -189,6 +191,12 @@ export default async function RateCardPage({ params }: { params: Promise<{ id: s
                   </SubmitButton>
                 )}
               </form>
+            </Card>
+
+            <Card title="Delete this card"
+                  description="For a card made by mistake. One that customers are on, or that has priced a job, can only be deactivated.">
+              <DeleteRateCardButton label id={card.id} name={card.name} action={deleteRateCard}
+                                    blocked={rateCardDeleteBlock(onCard.length, card.first_used_at)} />
             </Card>
           </>
         ) : null}
