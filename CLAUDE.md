@@ -1616,8 +1616,8 @@ produce on demand.
   refused whole if any line moved since the page was read) and `replace_job_invoice_lines()`
   (`rebuildJobLines`' swap, refused if the adjustments the caller read are no longer the ones there).
   Both SECURITY INVOKER, off `anon`. Adds no table or policy; changes no row. Four self-assertions.
-  `invoice_line_edits.test.sql` (24). **NOT yet applied live**; it must go on before the code, which
-  calls both functions and selects the columns.
+  `invoice_line_edits.test.sql` (24). **Applied 2026-12-22** (`20261222050855`), before the code, which
+  calls both functions and selects the columns (§11).
 - `0070_next_number_service_role` — **automatic approval can open a draft.** `next_number` lets
   `auth.role() = 'service_role'` through beside `is_member(t)`; the rest of the body is unchanged.
   Auto-approve runs on the service-role client, which has no `auth.uid()`, so every draft it needed
@@ -2700,6 +2700,13 @@ reports six false gaps.
   `set_records_archived`, `sync_invoice_line_account`, `tenant_members`). That is the 0042 trap
   leaving its usual trace: text typed into `apply_migration` reformatted a little against the file.
   Worth knowing before anybody reads a raw `md5(prosrc)` mismatch as drift.
+
+**`0071_invoice_line_edits` was applied on 2026-12-22** (`20261222050855`) through the connector,
+first attempt. Both function bodies hash the same as the repo's. 30,059 lines ($3,033,408.74) and
+invoice totals ($3,227,814.43) identical before and after; 0 lines read as adjusted; 0 `anon` grants.
+Proved in a block that ended by raising: the Office manager saved a price on a real draft (1 line,
+total moved $20.00 as expected), a rebuild that had not read the edit was turned away, and a board was
+refused.
 
 **`0070_next_number_service_role` was applied on 2026-12-18** (`20261218065224`) through the
 connector, before its code merged (it changes no column the code reads). Pre-flight: the live body
@@ -4096,7 +4103,7 @@ invoice goes, because this app has no counter-cash concept.
 ## 18. Changelog
 ### 2026-12-22 · Edit a draft invoice's lines before issuing
 The client's request: change quantity, unit price and amount on the invoice itself, for that invoice
-only. **One migration, `0071`, written and NOT applied; it must go on before the code.** No
+only. **One migration, `0071`, applied live before the merge (§11).** No
 capability, role or policy change (`invoices.write`).
 - **`LineEditor`** replaces the read-only table on a draft (collecting or ready; both are `draft`).
   Quantity × price gives the amount; a typed amount is kept to the cent and gives the price. Subtotal,
