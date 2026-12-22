@@ -307,4 +307,12 @@ describe("the seam between the form and the actions", () => {
     expect(actions.match(/\.\.\.bookingColumns\(booking\)/g)).toHaveLength(2);
     expect(actions).not.toMatch(/laundry_order_lot_prices/);
   });
+
+  it("never saves an empty item list for a lot booking, on create or on edit", () => {
+    // The function refuses an empty list, so calling it for a lot job failed
+    // every edit after the details had saved and skipped the draft move below.
+    const calls = [...actions.matchAll(/([\s\S]{260})supabase\s*\.rpc\("save_laundry_order_items"/g)];
+    expect(calls).toHaveLength(2);
+    for (const call of calls) expect(call[1]).toMatch(/booking\.type === "lot"/);
+  });
 });

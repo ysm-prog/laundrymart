@@ -1,3 +1,4 @@
+import { describeLots } from "./lot-booking";
 import { formatAdelaideDate } from "./timezone";
 
 /**
@@ -48,6 +49,35 @@ const STATUS_WORDS: Record<string, string> = {
 };
 const word = (status: unknown) => STATUS_WORDS[String(status ?? "")] ?? String(status ?? "").replace(/_/g, " ");
 
+/**
+ * A step in a job's billing. These share `status_changed` with the laundry's own
+ * stages but carry `billing_status` and no `status`, so reading them as a stage
+ * printed "moved it from  to .".
+ */
+function describeBillingStep(previous: Record<string, unknown>, next: Record<string, unknown>): string {
+  const invoice = text(next.invoice);
+  switch (next.billing_status) {
+    case "approved":
+      return next.automatic
+        ? "finished it, and its charges were approved automatically."
+        : "approved its charges.";
+    case "invoice_generated":
+      return `put its charges on ${invoice ? `draft invoice ${invoice}` : "a draft invoice"}.`;
+    case "invoice_sent":
+      return `sent ${invoice ? `invoice ${invoice}` : "its invoice"} to the customer.`;
+    case "awaiting_review":
+      return previous.billing_status === "approved"
+        ? "sent its charges back for review."
+        : "put its charges up for review.";
+    case "not_billable":
+      return "marked it as not billable.";
+    case "paid":
+      return "recorded it as paid.";
+    default:
+      return "updated its billing.";
+  }
+}
+
 export function describeOrderActivity(entry: ActivityRecord, lookups: ActivityLookups = {}): string {
   const previous = entry.previous_value ?? {};
   const next = entry.new_value ?? {};
@@ -56,9 +86,15 @@ export function describeOrderActivity(entry: ActivityRecord, lookups: ActivityLo
     case "created": {
       const count = typeof next.items === "number" ? next.items : null;
       const from = next.from_collection ? " from a collection" : "";
+      if (next.booking_type === "lot" && Number(next.lots) > 0) {
+        return `took this job in${from} with ${describeLots(Number(next.lots))}.`;
+      }
       return `took this job in${from}${count === null ? "" : ` with ${count} laundry ${count === 1 ? "item" : "items"}`}.`;
     }
     case "status_changed": {
+      if (next.status === undefined && next.billing_status !== undefined) {
+        return describeBillingStep(previous, next);
+      }
       // Start my day (2.4) records the load and the departure in one entry.
       if (previous.status === "assigned" && next.status === "out_for_delivery" && next.load_confirmed_at) {
         const board = boardName(next.board, lookups);

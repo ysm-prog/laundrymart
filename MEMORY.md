@@ -9,7 +9,12 @@ where that is genuinely what it is. The multi-tenancy architecture stays: one op
 fact about today's data, not a reason to drop `tenant_id`, RLS, or §23's rule that a read feeding a
 write names its tenant.
 
-## Latest: part lots (2026-12-18)
+## Latest: lot-job edit and activity wording fixed (2026-12-22)
+- `updateOrder` no longer sends an empty list to `save_laundry_order_items` for a lot booking; billing
+  steps on the timeline read as sentences. No migration. On `claude/funny-sagan-xk1nvr`, not merged.
+- New-staff picture guide exists as a private artifact; its red-message tip goes once this is live.
+
+## Previously: part lots (2026-12-18)
 - Lots accept up to two decimals (0.5, 1.5, 0.25); priced `count × unit` (card lot price → laundry
   setting → $40). `0069_fractional_lots`: `lot_count` integer → unconstrained numeric + trunc check.
 - **0069 applied live 2026-12-18** (`20261218061910`); probe as the Office manager priced the client's

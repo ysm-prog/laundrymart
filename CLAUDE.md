@@ -4088,6 +4088,22 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
+### 2026-12-22 · Editing a lot job works, and billing steps read as sentences
+Two bugs found while making the new-staff guide. **No migration; no schema, RLS or capability change.**
+- **Editing a lot job always ended in an error.** `updateOrder` called `save_laundry_order_items` with
+  an empty list, which that function refuses on purpose. The details had already saved, so the count
+  was right, but everything after it was skipped: the move to another period's draft when the received
+  date changed month, the timeline entry and the audit row. A lot booking now deletes any item rows
+  directly (one statement) and never calls the function. Checked live: 0 lot jobs on a draft for the
+  wrong period.
+- **Billing steps printed "moved it from  to ."** They share `status_changed` but carry
+  `billing_status` and no `status`. `describeBillingStep` says what happened; a lot job's first entry
+  counts lots rather than "0 laundry items".
+- **Not changed, and by design:** editing a job's count does not re-price a frozen charge. Take it off
+  the draft, send it back for review and price it again.
+- `verify` green; driven in the built app against a local database: a lot job edited to another month
+  moved to that month's draft, and an itemised job switched to a lot kept no item rows.
+
 ### 2026-12-18 · Replies go to the laundry, set in Settings › Invoicing
 The owner's request: email goes out from a no-reply address, so a customer replying to an invoice
 reached nobody. **No migration.** §10d has the rule. "Replies go to" on Settings › Invoicing

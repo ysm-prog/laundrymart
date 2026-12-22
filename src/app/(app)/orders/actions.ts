@@ -514,8 +514,7 @@ export async function updateOrder(formData: FormData): Promise<void> {
 
   const parsedItems = parseOrderItems(formData.get("items"));
   if (!parsedItems.ok) return fail(backTo, parsedItems.problem);
-  // Switching a job to a lot booking clears its rows below, in the same atomic
-  // replace an itemised edit uses.
+  // Switching a job to a lot booking clears its rows below.
   const items = booking.type === "lot" ? [] : parsedItems.items;
 
   const supabase = await createClient();
@@ -616,8 +615,13 @@ export async function updateOrder(formData: FormData): Promise<void> {
     .eq("tenant_id", session.tenantId);
   if (error) return fail(backTo, describeDbError(error));
 
-  const { error: itemsError } = await supabase
-    .rpc("save_laundry_order_items", { p_order_id: id.data, p_items: items });
+  // A lot booking has no item rows, and the function below refuses an empty list
+  // on purpose. Calling it for one failed every edit of a lot job after its
+  // details had saved, which also skipped the move to another period's draft.
+  const { error: itemsError } = booking.type === "lot"
+    ? await supabase.from("laundry_order_items").delete()
+        .eq("tenant_id", session.tenantId).eq("order_id", id.data)
+    : await supabase.rpc("save_laundry_order_items", { p_order_id: id.data, p_items: items });
   // The item swap is atomic in Postgres, so a failure here leaves the previous
   // laundry list exactly as it was — the parent edit is what is now ahead of it.
   if (itemsError) {

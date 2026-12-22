@@ -247,6 +247,26 @@ describe("the job page's one next step (3.7)", () => {
 });
 
 describe("the activity log (3.8)", () => {
+  it.each([
+    [{ billing_status: "awaiting_review" }, { billing_status: "approved", subtotal: 88 }, "approved its charges."],
+    [{ billing_status: "awaiting_review" }, { billing_status: "approved", automatic: true, invoice: "INV00001" },
+      "finished it, and its charges were approved automatically."],
+    [{ billing_status: "approved" }, { billing_status: "invoice_generated", invoice: "INV00001" },
+      "put its charges on draft invoice INV00001."],
+    [{ billing_status: "invoice_generated" }, { billing_status: "invoice_sent", invoice: "INV00001" },
+      "sent invoice INV00001 to the customer."],
+    [{ billing_status: "approved" }, { billing_status: "awaiting_review" }, "sent its charges back for review."],
+    [{ billing_status: "invoice_generated" }, { billing_status: "not_billable" }, "marked it as not billable."],
+  ])("says what a billing step did, never a blank stage: %o to %o", (previous_value, new_value, sentence) => {
+    expect(describeOrderActivity({ activity_type: "status_changed", previous_value, new_value })).toBe(sentence);
+  });
+
+  it("counts a lot job in lots, not as 0 laundry items", () => {
+    expect(describeOrderActivity({
+      activity_type: "created", new_value: { items: 0, booking_type: "lot", lots: 1.5 },
+    })).toBe("took this job in with 1.5 lots.");
+  });
+
   it("names the board and the date on an assignment", () => {
     expect(describeOrderActivity({
       activity_type: "run_assigned", new_value: { board: "Board 1", assigned_delivery_date: "2026-10-21" },
