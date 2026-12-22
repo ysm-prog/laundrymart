@@ -269,7 +269,7 @@ async function NewItemForm({ tenantId }: { tenantId: string }) {
         <Field label="Rental price" name="rental_price">
           <Input name="rental_price" type="number" step="0.01" min={0} defaultValue="0" />
         </Field>
-        <Field label="Wash-only price" name="wash_only_price">
+        <Field label="Launder-only price" name="wash_only_price">
           <Input name="wash_only_price" type="number" step="0.01" min={0} defaultValue="0" />
         </Field>
         <Field label="Replacement cost" name="replacement_cost">

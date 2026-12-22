@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { NOTIFICATION_EVENTS, NOTIFICATION_KINDS, audienceWords, AUDIENCE_WORDS } from "@/lib/notifications/kinds";
 import { ROLE_SUMMARY } from "@/lib/roles";
+import { TOAST_VISIBLE_MS } from "@/components/flash-toast";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
@@ -13,6 +14,13 @@ describe("12 October screen gaps", () => {
     const toast = read("components/flash-toast.tsx");
     expect(toast).toMatch(/top-\[4\.5rem\]/);
     expect(toast).not.toMatch(/bottom-3|bottom-5/);
+  });
+
+  it("the toast closes itself, sooner for success, and keeps its close button", () => {
+    expect(TOAST_VISIBLE_MS).toEqual({ success: 3000, error: 5000 });
+    const toast = read("components/flash-toast.tsx");
+    expect(toast).toMatch(/aria-label="Close this message"/);
+    expect(toast).toMatch(/transition-opacity/);
   });
 
   it("Mark Delivered returns to the job's own board", () => {

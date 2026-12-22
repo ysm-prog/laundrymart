@@ -39,7 +39,7 @@ The master spec names a .NET 9 Web API; this build follows the supplied skeleton
   the href is a plain same-site path because the cookie is not httpOnly. `(app)/template.tsx`
   reads the cookie — a template, not the layout, because templates re-render on every
   navigation including a same-path action redirect — and `FlashToast` shows it (success
-  auto-dismisses, errors stick) then deletes it. The one
+  closes after 3 s, errors after 5 s) then deletes it. The one
   URL-param survivor is the auth gate's `?error=forbidden`, set during render where a cookie
   cannot be. `/api/sync` stays the one API exception for the offline outbox.
   **A rejection redirects, so the browser's copy of the form is gone**: an action that refuses
@@ -4101,6 +4101,19 @@ invoice goes, because this app has no counter-cash concept.
   preview deployment connects to itself — and must be registered on the Xero app.
 
 ## 18. Changelog
+### 2026-12-22 · Messages close themselves; "Launder Only"; a fuel levy is Other
+Three client requests. **No migration; no schema, RLS or capability change; no stored row altered.**
+- **The charge type `wash_only` reads "Launder Only"** on every screen (`CHARGE_TYPE_LABELS`), and the
+  item's price for it "Launder-only price". The stored value is still `wash_only`.
+- **Picking an item with no kind of laundry sets Other**, described by the item's name
+  (`kindForPickedItem`). It used to leave the row's previous answer, which starts at Towels, so a
+  Temporary Fuel Surcharge was filed as towels unless somebody noticed. Staff can still change it. The
+  price is unaffected: it comes from the item code.
+- **On-screen messages close themselves** (`FlashToast`, the one toast in the app): success after 3
+  seconds, errors after 5, with a 300ms fade. The close button stays, and the countdown waits while the
+  pointer or keyboard focus is on the message. **This reverses 2026-08-24's decision** that nothing
+  dismisses itself. There is no separate warning tone; anything that is not a success gets 5 seconds.
+
 ### 2026-12-22 · Edit a draft invoice's lines before issuing
 The client's request: change quantity, unit price and amount on the invoice itself, for that invoice
 only. **One migration, `0071`, applied live before the merge (§11).** No

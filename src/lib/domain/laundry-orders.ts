@@ -753,6 +753,25 @@ export function validateItem(
 }
 
 /**
+ * What picking an item code does to a job row's kind of laundry.
+ *
+ * An item that names its kind sets it. One that does not (a fuel surcharge, a
+ * delivery) is Other, described by the item's own name because `validateItem`
+ * asks what an Other is. It used to keep the row's previous answer, which starts
+ * at Towels, so a fuel levy was recorded as towels unless somebody noticed.
+ * A description somebody typed is kept; one filled in from the last pick is not.
+ */
+export function kindForPickedItem(
+  picked: { name: string; laundry_category: string | null },
+  row: { customDescription: string; pickedName?: string | null },
+): { itemType: string; customDescription: string } {
+  const typed = row.customDescription.trim();
+  const own = typed && typed !== row.pickedName?.trim() ? row.customDescription : "";
+  if (picked.laundry_category) return { itemType: picked.laundry_category, customDescription: own };
+  return { itemType: "other", customDescription: own || picked.name };
+}
+
+/**
  * One item, said the way it would be said across a counter.
  *
  * `label` is the item master's name when the row names a coded item — staff read

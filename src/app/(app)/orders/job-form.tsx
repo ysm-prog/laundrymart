@@ -16,7 +16,7 @@ import {
   DELIVERY_WINDOWS, DELIVERY_WINDOW_LABELS, ITEM_TYPES, ITEM_TYPE_LABELS,
   ORDER_PRIORITIES, PRIORITY_LABELS, QUANTITY_TYPES, QUANTITY_TYPE_LABELS,
   ITEM_OWNERSHIP, ITEM_OWNERSHIP_LABELS, RECEIVED_VIA_LABELS, defaultOwnership, summariseItems,
-  initialDeliveryRequired, initialReceivedVia, isBlankItem, receivedViaOptions,
+  initialDeliveryRequired, initialReceivedVia, isBlankItem, kindForPickedItem, receivedViaOptions,
   type ItemOwnership, type OrderItemInput, type ReceivedVia,
 } from "@/lib/domain/laundry-orders";
 import { carriedDate, stepQuantity } from "@/lib/domain/intake";
@@ -1032,11 +1032,12 @@ export function JobForm({
                         chosen={itemById.get(row.itemId) ?? null}
                         onChoose={(picked) => patch(row.key, {
                           itemId: picked.id,
-                          // An item that says which kind of laundry it is sets
-                          // it; one that does not leaves the row's own answer.
-                          ...(picked.laundry_category
-                            ? { itemType: picked.laundry_category }
-                            : {}),
+                          // The item's own kind of laundry, or Other where it
+                          // has none (a fuel levy, a delivery).
+                          ...kindForPickedItem(picked, {
+                            customDescription: row.customDescription,
+                            pickedName: itemById.get(row.itemId)?.name,
+                          }),
                           // Rental linen defaults to Rental, anything else to
                           // Own. Re-answered on every pick, because the default
                           // is about the item and the item just changed.

@@ -21,7 +21,7 @@ export type PricingModel = (typeof PRICING_MODELS)[number];
 
 export const CHARGE_TYPE_LABELS: Record<ChargeType, string> = {
   rental: "Rental",
-  wash_only: "Wash only",
+  wash_only: "Launder Only",
   replacement: "Replacement",
   minimum_service_fee: "Minimum service fee",
   fuel_levy: "Fuel levy",

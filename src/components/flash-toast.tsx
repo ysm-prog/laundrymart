@@ -6,24 +6,21 @@ import { CircleCheck, CircleX, X } from "lucide-react";
 import { cx } from "./ui";
 import type { Flash } from "@/lib/actions";
 
+/** How long each tone stays up. Only success is shorter: everything else has to be read. */
+export const TOAST_VISIBLE_MS: Record<Flash["tone"], number> = { success: 3000, error: 5000 };
+/** Matches `duration-300` on the card. */
+const FADE_MS = 300;
+
 /**
  * The toast half of the flash convention: the server (`(app)/template.tsx`)
  * reads the one-shot cookie and passes it down; this component shows it and
  * deletes the cookie so it is never replayed.
  *
- * **Nothing dismisses itself any more.** Success used to disappear after five
- * seconds, on the reasoning that good news can pass by while bad news must be
- * acknowledged. That holds for somebody who reads at speed. For the people this
- * app is now being built for it does not: the toast is the *only* record that
- * anything happened — the form has already been redirected away — and five
- * seconds is not long enough to find it, read it and understand it. Somebody
- * who looks up to see an empty screen has no way to find out whether their work
- * saved, and the safe assumption they will make is that it did not, so they do
- * it again.
- *
- * Both tones now wait to be closed, which is also what WCAG 2.2.1 asks for.
- * The cost is a card that has to be dismissed; the dismiss button is 44px and
- * sits where the eye already is.
+ * **It closes itself: success after 3 seconds, anything else after 5** (the
+ * client's request, 2026-12-22, reversing 2026-08-24's "nothing dismisses
+ * itself"). The countdown waits while the pointer or keyboard focus is on the
+ * card, so a long message can still be read and its link still pressed. The
+ * close button stays, and both ways out use the same fade.
  *
  * Visually it is a soft card floated over the page with a status icon, matching
  * the `Notice` grammar used inline. The icon matters: it carries success and
@@ -31,12 +28,18 @@ import type { Flash } from "@/lib/actions";
  */
 export function FlashToast({ flash }: { flash: Flash | null }) {
   const [current, setCurrent] = useState(flash);
+  const [leaving, setLeaving] = useState(false);
+  const [held, setHeld] = useState(false);
   // A fresh server render hands over a fresh object; adopt it during render so
   // the toast and the navigation that caused it land in the same paint.
   const [adopted, setAdopted] = useState(flash);
   if (flash !== adopted) {
     setAdopted(flash);
-    if (flash) setCurrent(flash);
+    if (flash) {
+      setCurrent(flash);
+      setLeaving(false);
+      setHeld(false);
+    }
   }
 
   useEffect(() => {
@@ -44,6 +47,18 @@ export function FlashToast({ flash }: { flash: Flash | null }) {
     // One-shot: consumed the moment it is shown.
     document.cookie = "flash=; Max-Age=0; path=/";
   }, [current]);
+
+  useEffect(() => {
+    if (!current || held || leaving) return;
+    const timer = setTimeout(() => setLeaving(true), TOAST_VISIBLE_MS[current.tone]);
+    return () => clearTimeout(timer);
+  }, [current, held, leaving]);
+
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => setCurrent(null), FADE_MS);
+    return () => clearTimeout(timer);
+  }, [leaving]);
 
   if (!current) return null;
   const isError = current.tone === "error";
@@ -57,8 +72,14 @@ export function FlashToast({ flash }: { flash: Flash | null }) {
                     sm:inset-x-auto sm:right-5 sm:justify-end">
       <div
         role={isError ? "alert" : "status"}
+        onPointerEnter={() => setHeld(true)}
+        onPointerLeave={() => setHeld(false)}
+        onFocus={() => setHeld(true)}
+        onBlur={() => setHeld(false)}
         className={cx(
-          "pointer-events-auto flex max-w-[22rem] animate-rise items-start gap-3 rounded-xl",
+          "transition-opacity duration-300", leaving && "pointer-events-none opacity-0",
+          !leaving && "pointer-events-auto",
+          "flex max-w-[22rem] animate-rise items-start gap-3 rounded-xl",
           "border bg-surface py-3 pl-4 pr-3 text-sm shadow-lg",
           isError ? "border-danger/30" : "border-success/30",
         )}
@@ -80,7 +101,7 @@ export function FlashToast({ flash }: { flash: Flash | null }) {
         </div>
         <button
           type="button"
-          onClick={() => setCurrent(null)}
+          onClick={() => setLeaving(true)}
           aria-label="Close this message"
           className="-mr-1 flex size-11 shrink-0 items-center justify-center rounded-lg
                      text-muted-foreground transition hover:bg-surface-muted hover:text-foreground"

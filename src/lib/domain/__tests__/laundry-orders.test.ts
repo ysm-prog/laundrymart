@@ -6,7 +6,7 @@ import {
   initialDeliveryRequired, initialReceivedVia, isBlankItem, leavesTheRound,
   isOrderStatus, isOverdue, nextStatuses, receivedInstant, receivedViaOptions,
   stagesFor, summariseItems, validateItem, defaultOwnership, describeItemWithOwnership,
-  ownershipLabel,
+  ownershipLabel, kindForPickedItem,
   type OrderStatus,
 } from "@/lib/domain/laundry-orders";
 import type { Capability } from "@/lib/roles";
@@ -656,5 +656,35 @@ describe("How it arrived, in Jay's words (2026-10-12)", () => {
 
   it("keeps the stored value, so no historical job changes meaning", () => {
     expect(RECEIVED_VIA).toContain("customer_dropoff");
+  });
+});
+
+describe("the kind of laundry an item code sets", () => {
+  const fuel = { name: "Temporary Fuel Surcharge", laundry_category: null };
+  const towel = { name: "Towels - Black", laundry_category: "towels" };
+
+  it("files a fuel levy under Other, described by its own name", () => {
+    const row = kindForPickedItem(fuel, { customDescription: "" });
+    expect(row).toEqual({ itemType: "other", customDescription: "Temporary Fuel Surcharge" });
+    // The row the form then posts is one the save accepts.
+    expect(validateItem({
+      item_id: "x", item_type: row.itemType, custom_description: row.customDescription,
+      quantity_type: "exact", exact_quantity: 1,
+    } as never, 1, { itemCodeRequired: true })).toBeNull();
+  });
+
+  it("takes the item's own kind where it has one", () => {
+    expect(kindForPickedItem(towel, { customDescription: "" }).itemType).toBe("towels");
+  });
+
+  it("keeps words somebody typed and drops the last pick's name", () => {
+    expect(kindForPickedItem(fuel, { customDescription: "October surcharge" }).customDescription)
+      .toBe("October surcharge");
+    expect(kindForPickedItem(
+      { name: "Delivery Charge", laundry_category: null },
+      { customDescription: fuel.name, pickedName: fuel.name },
+    ).customDescription).toBe("Delivery Charge");
+    expect(kindForPickedItem(towel, { customDescription: fuel.name, pickedName: fuel.name }).customDescription)
+      .toBe("");
   });
 });

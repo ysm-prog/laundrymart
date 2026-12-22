@@ -9,7 +9,10 @@ where that is genuinely what it is. The multi-tenancy architecture stays: one op
 fact about today's data, not a reason to drop `tenant_id`, RLS, or §23's rule that a read feeding a
 write names its tenant.
 
-## Latest: edit a draft invoice's lines (2026-12-22)
+## Latest: messages auto-close, "Launder Only", fuel levy = Other (2026-12-22)
+- Toast, label and job form only, no migration. On `claude/funny-sagan-xk1nvr`, **not merged yet**. CLAUDE.md §18.
+
+## Previously: edit a draft invoice's lines (2026-12-22)
 - `0071_invoice_line_edits` applied live 2026-12-22 (`20261222050855`), then merged to Dev and Prod.
   Live check still to do: edit a real draft line on ats.coreit.com.au and save. Details in CLAUDE.md §18/§30.
 

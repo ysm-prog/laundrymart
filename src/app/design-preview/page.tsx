@@ -736,7 +736,7 @@ export default function DesignPreviewPage() {
                   <ul className="divide-y">
                     {[
                       ["Bath Towel — White — 9 collection(s)", "Linen rental", "108 × $2.40", "$259.20"],
-                      ["Chef Jacket — 9 collection(s)", "Wash only", "54 × $4.10", "$221.40"],
+                      ["Chef Jacket — 9 collection(s)", "Launder Only", "54 × $4.10", "$221.40"],
                       ["Fuel levy", "Fuel levy", "1 × $28.80", "$28.80"],
                     ].map(([description, charge, qty, amount]) => (
                       <li key={description} className="flex items-baseline justify-between gap-3 px-4 py-1.5">

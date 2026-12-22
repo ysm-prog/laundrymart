@@ -13,7 +13,7 @@
  *    on a draft, "Adjustment Note" on a credit (`invoiceDocumentTitle`).
  *  - The void banner stays.
  *  - **No ledger code and no internal charge type** (2026-10-12): `4-1100` and
- *    "Wash only" are the laundry's bookkeeping vocabulary. The Item Code column is
+ *    "Launder Only" are the laundry's bookkeeping vocabulary. The Item Code column is
  *    the *item* code the customer also uses (`T35`), never the GL code.
  *  - The Bank Deposit block is built from the invoice profile filled in on
  *    Settings › Invoicing, never written here.

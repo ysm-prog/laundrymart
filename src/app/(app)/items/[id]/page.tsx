@@ -284,7 +284,7 @@ export default async function ItemDetailPage({
                 <Field label="Rental price" name="rental_price">
                   <Input name="rental_price" type="number" step="0.01" min={0} defaultValue={item.rental_price} />
                 </Field>
-                <Field label="Wash-only price" name="wash_only_price">
+                <Field label="Launder-only price" name="wash_only_price">
                   <Input name="wash_only_price" type="number" step="0.01" min={0} defaultValue={item.wash_only_price} />
                 </Field>
                 <Field label="Replacement cost" name="replacement_cost">
