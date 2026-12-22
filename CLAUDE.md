@@ -1617,8 +1617,8 @@ produce on demand.
   `guard_rate_card_delete()`, which refuses (P0001, a sentence) while any customer, archived ones
   included, is on the card or it has been used. `set_rate_cards_updated_at` now names its columns, so
   being used does not move Last changed. Backfills `first_used_at` from the audit log's assignments.
-  Adds no table, policy or capability. `rate_card_delete.test.sql` (16). **NOT yet applied live**; it
-  must go on before the code, which selects the column (§11).
+  Adds no table, policy or capability. `rate_card_delete.test.sql` (16). **Applied 2026-12-22**
+  (`20261222054551`), before the code, which selects the column (§11).
 - `0071_invoice_line_edits` — **a draft's lines can be edited, and a rebuild keeps the edit.**
   `invoice_lines.generated_quantity/_unit_price/_amount` (all null or all set: what an adjusted line
   was written with), `save_invoice_line_edits()` (a set of edits plus the re-total in one transaction,
@@ -2709,6 +2709,13 @@ reports six false gaps.
   `set_records_archived`, `sync_invoice_line_account`, `tenant_members`). That is the 0042 trap
   leaving its usual trace: text typed into `apply_migration` reformatted a little against the file.
   Worth knowing before anybody reads a raw `md5(prosrc)` mismatch as drift.
+
+**`0072_rate_card_delete` was applied on 2026-12-22** (`20261222054551`) through the connector, first
+attempt. Both function bodies hash the same as the repo's. 1,083 charges ($71,934.14), 18,764 invoices
+and every card's Last changed are as before. The backfill marked RC00004, RC00005 and RC00008 as used.
+Proved in a block that ended by raising: a board deleted 0 cards; the Office manager could delete only
+RC00003 and RC00007 (no customers, never used), and the other six were refused with the customer count.
+0 `anon` grants.
 
 **`0071_invoice_line_edits` was applied on 2026-12-22** (`20261222050855`) through the connector,
 first attempt. Both function bodies hash the same as the repo's. 30,059 lines ($3,033,408.74) and
@@ -4111,7 +4118,7 @@ invoice goes, because this app has no counter-cash concept.
 
 ## 18. Changelog
 ### 2026-12-22 · Delete a rate card
-The client's request. **One migration, `0072`, written and not applied.** A bin on each row of the list
+The client's request. **One migration, `0072`, applied live before the merge (§11).** A bin on each row of the list
 and a Delete card on the card's own page open a pop-up with Cancel and Delete; a card with customers on
 it, or that has priced a job, opens a warning instead (`rateCardDeleteBlock`), and the database refuses
 it either way (§7). `pricing.write`, audited with the card and its prices. No invoice or charge is

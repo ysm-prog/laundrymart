@@ -10,14 +10,15 @@ fact about today's data, not a reason to drop `tenant_id`, RLS, or §23's rule t
 write names its tenant.
 
 ## Latest: Rate Card menu row, and deleting a rate card (2026-12-22)
-- Menu row: `nav.ts` only. Delete: `0072_rate_card_delete`, **not applied; apply before merging**. On `claude/funny-sagan-xk1nvr`, **not merged yet**.
+- Menu row: `nav.ts` only. Delete: `0072_rate_card_delete`, applied live
+  2026-12-22 (`20261222054551`). Merged to Dev and Prod the same day.
 
 ## Previously: messages auto-close, "Launder Only", fuel levy = Other (2026-12-22)
 - Toast, label and job form only, no migration. Merged to Dev and Prod 2026-12-22 on the owner's go-ahead. CLAUDE.md §18.
 
 ## Previously: edit a draft invoice's lines (2026-12-22)
 - `0071_invoice_line_edits` applied live 2026-12-22 (`20261222050855`), then merged to Dev and Prod.
-  Live check still to do: edit a real draft line on ats.coreit.com.au and save. Details in CLAUDE.md §18/§30.
+  Used live the same day: staff adjusted drafts 00415422 and 00415423. Details in CLAUDE.md §18/§30.
 
 ## Previously: lot-job edit and activity wording fixed (2026-12-22)
 - `updateOrder` no longer sends an empty list to `save_laundry_order_items` for a lot booking; billing
