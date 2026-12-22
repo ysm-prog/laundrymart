@@ -11,8 +11,9 @@ write names its tenant.
 
 ## Latest: lot-job edit and activity wording fixed (2026-12-22)
 - `updateOrder` no longer sends an empty list to `save_laundry_order_items` for a lot booking; billing
-  steps on the timeline read as sentences. No migration. On `claude/funny-sagan-xk1nvr`, not merged.
-- New-staff picture guide exists as a private artifact; its red-message tip goes once this is live.
+  steps on the timeline read as sentences. No migration. **Live 2026-12-22**
+  (`9915543`, Dev and Prod, CI green, Vercel production deployment read as success via the GitHub API).
+- New-staff picture guide exists as a private artifact (its red-message tip is removed).
 
 ## Previously: part lots (2026-12-18)
 - Lots accept up to two decimals (0.5, 1.5, 0.25); priced `count × unit` (card lot price → laundry
